@@ -51,6 +51,59 @@ impl Store {
         }))
     }
 
+    /// Companies matching an id, ticker, name or alias exactly; failing that, by part of the name.
+    pub async fn find_companies(&self, query: &str) -> sqlx::Result<Vec<CompanyRow>> {
+        let query = query.trim();
+        let mut rows: Vec<CompanyRow> = sqlx::query!(
+            "select id, name, cik from company
+             where id::text = $1 or lower(name) = lower($1)
+                or exists (select 1 from unnest(tickers || aliases) t where lower(t) = lower($1))
+             order by id",
+            query,
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|r| CompanyRow {
+            id: r.id,
+            name: r.name,
+            cik: r.cik.map(|c| c as u64),
+        })
+        .collect();
+        if rows.is_empty() {
+            rows = sqlx::query!(
+                "select id, name, cik from company
+                 where name ilike '%' || $1 || '%' order by id",
+                query,
+            )
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(|r| CompanyRow {
+                id: r.id,
+                name: r.name,
+                cik: r.cik.map(|c| c as u64),
+            })
+            .collect();
+        }
+        Ok(rows)
+    }
+
+    pub async fn companies(&self) -> sqlx::Result<Vec<CompanyRow>> {
+        Ok(
+            sqlx::query!("select id, name, cik from company order by id")
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .map(|r| CompanyRow {
+                    id: r.id,
+                    name: r.name,
+                    cik: r.cik.map(|c| c as u64),
+                })
+                .collect(),
+        )
+    }
+
     /// Entities of the given relations, most widely covered first. Executives known only from
     /// Wikidata are left out once filings name the current ones.
     pub async fn entities(

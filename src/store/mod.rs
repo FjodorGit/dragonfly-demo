@@ -10,9 +10,16 @@ use url::Url;
 
 use crate::sources::http::Page;
 
+pub mod claims;
 pub mod document;
+pub mod fetch;
 pub mod model;
+pub mod passages;
 pub mod people;
+pub mod questions;
+pub mod resolution;
+pub mod screen;
+pub mod story;
 
 pub type CompanyId = i64;
 pub type QueryId = i64;
@@ -251,6 +258,7 @@ impl Store {
         .await?;
 
         let mut counts = RunCounts { found: 0, new: 0 };
+        let mut seen = std::collections::HashSet::new();
         let mut error = None;
         match &run.result {
             Ok(leads) => {
@@ -260,6 +268,35 @@ impl Store {
                 for (rank, k) in ordered {
                     let l = &k.lead;
                     let f = l.filing.as_ref();
+                    // A Google News link resolved earlier leads straight to the publisher's lead.
+                    let resolved = if l.url.host_str() == Some("news.google.com") {
+                        sqlx::query!(
+                            "select lead_id, url from lead_sighting where via = $1 order by id limit 1",
+                            l.url.as_str(),
+                        )
+                        .fetch_optional(&mut *tx)
+                        .await?
+                    } else {
+                        None
+                    };
+                    if let Some(r) = resolved {
+                        sqlx::query!(
+                            "insert into lead_sighting (lead_id, entry_run_id, url, via, engagement, rank)
+                             values ($1, $2, $3, $4, $5, $6) on conflict do nothing",
+                            r.lead_id,
+                            run.run_id,
+                            r.url,
+                            l.url.as_str(),
+                            l.engagement.map(|e| e as i32),
+                            rank as i32,
+                        )
+                        .execute(&mut *tx)
+                        .await?;
+                        if seen.insert(r.lead_id) {
+                            counts.found += 1;
+                        }
+                        continue;
+                    }
                     let inserted = sqlx::query_scalar!(
                         "insert into lead (url, site, title, snippet, publisher, author, language, published_at,
                             filing_cik, filing_filer, filing_accession, filing_form, filing_filed, filing_period)
@@ -295,7 +332,7 @@ impl Store {
                     };
                     let sighted = sqlx::query!(
                         "insert into lead_sighting (lead_id, entry_run_id, url, via, engagement, rank)
-                         values ($1, $2, $3, $4, $5, $6) on conflict (lead_id, entry_run_id) do nothing",
+                         values ($1, $2, $3, $4, $5, $6) on conflict do nothing",
                         lead_id,
                         run.run_id,
                         l.url.as_str(),
@@ -306,7 +343,7 @@ impl Store {
                     .execute(&mut *tx)
                     .await?
                     .rows_affected();
-                    if sighted > 0 {
+                    if sighted > 0 && seen.insert(lead_id) {
                         counts.found += 1;
                         if inserted.is_some() {
                             counts.new += 1;
@@ -559,6 +596,40 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(sightings, Some(2));
+    }
+
+    #[sqlx::test]
+    async fn resolved_google_lead_is_an_ordinary_lead(pool: PgPool) {
+        let store = Store::from_pool(pool.clone());
+        let q = one_query(&store).await;
+        let google = "https://news.google.com/rss/articles/CBMiX?oc=5";
+        let other = "https://news.google.com/rss/articles/CBMiY?oc=5";
+        let article = Url::parse("https://www.a.com/1").unwrap();
+        run(&store, q, now_us(), Ok(vec![keyed(google), keyed(other)])).await;
+        let ids = sqlx::query_scalar!("select id from lead order by url")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(store.resolve_lead(ids[0], &article).await.unwrap(), ids[0]);
+        // Both links lead to one article, so the second lead joins the first.
+        assert_eq!(store.resolve_lead(ids[1], &article).await.unwrap(), ids[0]);
+
+        let again = run(&store, q, now_us(), Ok(vec![keyed(google), keyed(other)])).await;
+        assert_eq!(again, RunCounts { found: 1, new: 0 });
+        let leads = sqlx::query!("select url, site from lead")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(leads.len(), 1);
+        assert_eq!(leads[0].url, "https://a.com/1");
+        assert_eq!(leads[0].site.as_deref(), Some("a.com"));
+        let sightings = sqlx::query!("select url, via from lead_sighting")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(sightings.len(), 4);
+        assert!(sightings.iter().all(|s| s.url == "https://www.a.com/1"
+            && s.via.as_deref().is_some_and(|v| v == google || v == other)));
     }
 
     #[sqlx::test]

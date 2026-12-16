@@ -1,0 +1,255 @@
+//! Fetching articles and filings from the open web: robots.txt per host, one request per
+//! host at a time with a pause, and readable text from the HTML.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use texting_robots::Robot;
+use tokio::sync::Mutex;
+use url::Url;
+
+use super::http::{Http, Pacer};
+use super::ten_k::html_to_text;
+
+/// The token sites can address in robots.txt.
+pub const ROBOTS_AGENT: &str = "dragonfly";
+const HOST_INTERVAL: Duration = Duration::from_secs(2);
+const MAX_BODY_BYTES: usize = 3_000_000;
+const ROBOTS_TIMEOUT: Duration = Duration::from_secs(10);
+/// The SEC rejects requests without a contact; nobody else gets it.
+const CONTACT_HOST: &str = "sec.gov";
+
+/// A response as received. `status` is None when none arrived.
+#[derive(Debug, Clone, Default)]
+pub struct Fetched {
+    pub final_url: Option<String>,
+    pub status: Option<u16>,
+    pub content_type: Option<String>,
+    pub body: String,
+    pub error: Option<String>,
+}
+
+pub struct Web {
+    /// Neutral user agent, for publishers.
+    open: Http,
+    /// User agent with a contact, for the SEC.
+    contact: Http,
+    pacers: Mutex<HashMap<String, Arc<Pacer>>>,
+    robots: Mutex<HashMap<String, Arc<Option<Robot>>>>,
+}
+
+impl Web {
+    pub fn new(open: Http, contact: Http) -> Self {
+        Web {
+            open,
+            contact,
+            pacers: Mutex::new(HashMap::new()),
+            robots: Mutex::new(HashMap::new()),
+        }
+    }
+
+    async fn pacer(&self, host: &str) -> Arc<Pacer> {
+        self.pacers
+            .lock()
+            .await
+            .entry(host.to_string())
+            .or_insert_with(|| Arc::new(Pacer::new(HOST_INTERVAL)))
+            .clone()
+    }
+
+    /// RFC 9309: a missing robots.txt allows everything; one that cannot be read
+    /// (5xx, network failure) allows nothing.
+    pub async fn allowed(&self, url: &Url) -> bool {
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        let origin = format!("{}://{}", url.scheme(), url.authority());
+        let cached = self.robots.lock().await.get(&origin).cloned();
+        let robot = match cached {
+            Some(r) => r,
+            None => {
+                self.pacer(host).await.wait().await;
+                let fetched = self
+                    .get_raw(&format!("{origin}/robots.txt"), ROBOTS_TIMEOUT)
+                    .await;
+                let robot = match fetched.status {
+                    Some(s) if (200..300).contains(&s) => {
+                        Robot::new(ROBOTS_AGENT, fetched.body.as_bytes()).ok()
+                    }
+                    Some(s) if (400..500).contains(&s) => Robot::new(ROBOTS_AGENT, b"").ok(),
+                    _ => None,
+                };
+                let robot = Arc::new(robot);
+                self.robots.lock().await.insert(origin, robot.clone());
+                robot
+            }
+        };
+        robot
+            .as_ref()
+            .as_ref()
+            .is_some_and(|r| r.allowed(url.as_str()))
+    }
+
+    /// One GET, paced per host, without retries: the status is the answer.
+    pub async fn fetch(&self, url: &Url) -> Fetched {
+        if let Some(host) = url.host_str() {
+            self.pacer(host).await.wait().await;
+        }
+        self.get_raw(url.as_str(), Duration::from_secs(30)).await
+    }
+
+    async fn get_raw(&self, url: &str, timeout: Duration) -> Fetched {
+        let host = Url::parse(url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+            .unwrap_or_default();
+        let http = if host == CONTACT_HOST || host.ends_with(&format!(".{CONTACT_HOST}")) {
+            &self.contact
+        } else {
+            &self.open
+        };
+        let request = http.get(url).timeout(timeout).header(
+            reqwest::header::ACCEPT,
+            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        );
+        let resp = match request.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                return Fetched {
+                    error: Some(e.to_string()),
+                    ..Default::default()
+                };
+            }
+        };
+        let mut out = Fetched {
+            final_url: Some(resp.url().to_string()),
+            status: Some(resp.status().as_u16()),
+            content_type: resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string),
+            ..Default::default()
+        };
+        if resp
+            .content_length()
+            .is_some_and(|n| n as usize > MAX_BODY_BYTES)
+        {
+            out.error = Some("body too large".into());
+            return out;
+        }
+        match resp.text().await {
+            Ok(body) => {
+                // Postgres text cannot hold NUL.
+                let body = if body.contains('\0') {
+                    body.replace('\0', "")
+                } else {
+                    body
+                };
+                out.body = if body.len() > MAX_BODY_BYTES {
+                    body[..body.floor_char_boundary(MAX_BODY_BYTES)].to_string()
+                } else {
+                    body
+                }
+            }
+            Err(e) => out.error = Some(e.to_string()),
+        }
+        out
+    }
+}
+
+/// Readable text from a page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extracted {
+    pub title: Option<String>,
+    pub text: String,
+}
+
+/// The article body, by Mozilla's Readability algorithm. Empty when none was found.
+pub fn article_text(html: &str, url: &str) -> Extracted {
+    let cfg = dom_smoothie::Config {
+        max_elements_to_parse: 20_000,
+        ..Default::default()
+    };
+    let parsed = dom_smoothie::Readability::new(html, Some(url), Some(cfg))
+        .ok()
+        .and_then(|mut r| r.parse().ok());
+    match parsed {
+        Some(a) => Extracted {
+            title: Some(a.title.trim().to_string()).filter(|t| !t.is_empty()),
+            text: tidy(&a.text_content),
+        },
+        None => Extracted::default(),
+    }
+}
+
+/// A filing is a whole document, not an article: all of its text.
+pub fn filing_text(html: &str) -> Extracted {
+    Extracted {
+        title: None,
+        text: html_to_text(html),
+    }
+}
+
+/// Paragraphs separated by one blank line, whitespace collapsed within lines.
+fn tidy(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut blank = false;
+    for line in text.lines() {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            blank = true;
+            continue;
+        }
+        if blank && !out.is_empty() {
+            out.push('\n');
+        }
+        blank = false;
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_the_article_not_the_furniture() {
+        let paragraph = "Microsoft said on Tuesday that its cloud revenue grew faster than expected, \
+                         driven by demand for AI services from enterprise customers. ";
+        let html = format!(
+            "<html><head><title>Cloud grows | Example</title></head><body>\
+             <nav><a href='/'>Home</a><a href='/tech'>Tech</a></nav>\
+             <article><h1>Cloud grows</h1><p>{}</p><p>{}</p></article>\
+             <footer>Subscribe to our newsletter</footer></body></html>",
+            paragraph.repeat(4),
+            paragraph.repeat(3)
+        );
+        let e = article_text(&html, "https://example.com/a");
+        assert!(e.text.contains("cloud revenue grew"));
+        assert!(!e.text.contains("Subscribe to our newsletter"));
+        assert!(e.text.len() > 500);
+    }
+
+    #[test]
+    fn empty_page_gives_no_text() {
+        assert!(
+            article_text("<html><body></body></html>", "https://e.com")
+                .text
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn robots_rules_apply_to_our_token() {
+        let txt = b"User-agent: *\nDisallow: /private\n\nUser-agent: dragonfly\nDisallow: /news/\n";
+        let r = Robot::new(ROBOTS_AGENT, txt).unwrap();
+        assert!(!r.allowed("https://e.com/news/a"));
+        assert!(r.allowed("https://e.com/private/a"));
+        let empty = Robot::new(ROBOTS_AGENT, b"").unwrap();
+        assert!(empty.allowed("https://e.com/anything"));
+    }
+}

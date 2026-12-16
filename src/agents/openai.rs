@@ -43,6 +43,23 @@ pub enum ModelError {
     Schema(String),
 }
 
+const OUT_OF_CREDIT: &[&str] = &["insufficient_quota", "credit_balance_exhausted"];
+
+impl ModelError {
+    /// No credit, bad key or no access: every further call fails the same way.
+    pub fn stops_run(&self) -> bool {
+        match self {
+            ModelError::Status { status, body } => {
+                matches!(status.as_u16(), 401 | 403)
+                    || (status.as_u16() == 400 && body.contains("\"param\": \"model\""))
+                    || OUT_OF_CREDIT.iter().any(|c| body.contains(c))
+            }
+            ModelError::Schema(_) => true,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Usage {
     pub input_tokens: u32,
@@ -118,7 +135,7 @@ impl OpenAi {
             match outcome {
                 Ok((status, text)) => {
                     // An exhausted quota also answers 429 but won't recover in seconds.
-                    let quota = text.contains("insufficient_quota");
+                    let quota = OUT_OF_CREDIT.iter().any(|c| text.contains(c));
                     let retryable = (status.as_u16() == 429 && !quota) || status.is_server_error();
                     if retryable && !retried {
                         tracing::warn!(%status, "openai request failed, retrying");
@@ -370,6 +387,21 @@ mod tests {
             parse_response::<Out>(&empty).1,
             Err(ModelError::Parse(_))
         ));
+    }
+
+    #[test]
+    fn credit_and_auth_errors_stop_a_run() {
+        let status = |code: u16, body: &str| ModelError::Status {
+            status: reqwest::StatusCode::from_u16(code).unwrap(),
+            body: body.into(),
+        };
+        assert!(status(429, r#"{"error":{"code":"credit_balance_exhausted"}}"#).stops_run());
+        assert!(status(401, "invalid api key").stops_run());
+        assert!(!status(429, "rate limit").stops_run());
+        assert!(!status(500, "oops").stops_run());
+        let bad_model = "{\n  \"error\": {\n    \"message\": \"Invalid model ID.\",\n    \"param\": \"model\"\n  }\n}";
+        assert!(status(400, bad_model).stops_run());
+        assert!(!status(400, r#"{"error":{"param":"input"}}"#).stops_run());
     }
 
     #[test]

@@ -59,6 +59,10 @@ impl Http {
         self.client.get(url)
     }
 
+    pub fn post(&self, url: &str) -> RequestBuilder {
+        self.client.post(url)
+    }
+
     /// Like `text`, but keeps the response in `pages` so it can be stored as received.
     pub async fn record<'a>(
         &self,
@@ -77,6 +81,15 @@ impl Http {
 
     /// Sends with retries on 429 and 5xx, returning the body of a 2xx response.
     pub async fn text(&self, request: RequestBuilder) -> Result<String> {
+        Ok(self.send(request).await?.text().await?)
+    }
+
+    /// Like `text`, for binary bodies such as archives.
+    pub async fn bytes(&self, request: RequestBuilder) -> Result<Vec<u8>> {
+        Ok(self.send(request).await?.bytes().await?.to_vec())
+    }
+
+    async fn send(&self, request: RequestBuilder) -> Result<reqwest::Response> {
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -85,7 +98,7 @@ impl Http {
             let status = resp.status();
             let url = resp.url().to_string();
             if status.is_success() {
-                return Ok(resp.text().await?);
+                return Ok(resp);
             }
             let retryable = status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
             if !retryable || attempt >= MAX_ATTEMPTS {

@@ -15,6 +15,11 @@ use crate::store::{CompanyId, FinishedRun, KeyedLead, RunCounts, Store, StoredQu
 const OVERLAP: Duration = Duration::hours(1);
 const FIRST_LOOKBACK: Duration = Duration::days(30);
 const LIMIT: usize = 100;
+/// GDELT scans files rather than paging an index: a 4-hour run finds a few hundred articles
+/// for a large company, ranked by how often they name it.
+const GDELT_LIMIT: usize = 400;
+/// Above one response, so that a full Google News search is split by day.
+const GOOGLE_NEWS_LIMIT: usize = 1000;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct EntrySummary {
@@ -73,7 +78,11 @@ async fn run_query(
     let query = Query {
         phrase: q.phrase.clone(),
         since: Some(since),
-        limit: LIMIT,
+        limit: match q.entry_point {
+            EntryPoint::Gdelt => GDELT_LIMIT,
+            EntryPoint::GoogleNews => GOOGLE_NEWS_LIMIT,
+            _ => LIMIT,
+        },
     };
     let outcome = entry.run(search, &query).await;
 
