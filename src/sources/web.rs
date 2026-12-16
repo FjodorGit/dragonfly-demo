@@ -139,8 +139,9 @@ impl Web {
             out.error = Some("body too large".into());
             return out;
         }
-        match resp.text().await {
-            Ok(body) => {
+        match resp.bytes().await {
+            Ok(bytes) => {
+                let body = decode(&bytes, out.content_type.as_deref());
                 // Postgres text cannot hold NUL.
                 let body = if body.contains('\0') {
                     body.replace('\0', "")
@@ -157,6 +158,29 @@ impl Web {
         }
         out
     }
+}
+
+/// A body as text: the header's charset, else UTF-8 if the bytes are valid, else the charset the
+/// page declares, else Windows-1252 (what EDGAR filings without a declaration mostly are).
+pub fn decode(bytes: &[u8], content_type: Option<&str>) -> String {
+    let label = |s: &str| {
+        let lower = s.to_ascii_lowercase();
+        let at = lower.find("charset=")? + "charset=".len();
+        let rest = lower[at..].trim_start_matches(['"', '\'']);
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')))
+            .unwrap_or(rest.len());
+        encoding_rs::Encoding::for_label(&rest.as_bytes()[..end])
+    };
+    if let Some(enc) = content_type.and_then(label) {
+        return enc.decode(bytes).0.into_owned();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    let enc = label(&head).unwrap_or(encoding_rs::WINDOWS_1252);
+    enc.decode(bytes).0.into_owned()
 }
 
 /// Readable text from a page.
@@ -232,6 +256,26 @@ mod tests {
         assert!(e.text.contains("cloud revenue grew"));
         assert!(!e.text.contains("Subscribe to our newsletter"));
         assert!(e.text.len() > 500);
+    }
+
+    #[test]
+    fn decodes_what_is_not_utf8() {
+        let cp1252 = b"Microsoft\x92s 75\x9677";
+        assert_eq!(
+            decode(cp1252, Some("text/html")),
+            "Microsoft\u{2019}s 75\u{2013}77"
+        );
+        let latin1 = b"<meta charset=\"iso-8859-1\">caf\xe9";
+        assert!(decode(latin1, None).ends_with("caf\u{e9}"));
+        assert_eq!(
+            decode("caf\u{e9}".as_bytes(), Some("text/html")),
+            "caf\u{e9}"
+        );
+        let declared = b"caf\xe9";
+        assert_eq!(
+            decode(declared, Some("text/html; charset=ISO-8859-1")),
+            "caf\u{e9}"
+        );
     }
 
     #[test]

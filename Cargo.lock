@@ -566,6 +566,7 @@ dependencies = [
  "clap",
  "dom_smoothie",
  "domain",
+ "encoding_rs",
  "futures",
  "html2text",
  "quick-xml",

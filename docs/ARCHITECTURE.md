@@ -164,6 +164,7 @@ This is deliberately strict: it catches syndication, reposts and one headline un
 - **Ranking:** each story counts in one lane (an open question, or general news; see "Relevance screen"), and stories not worth reading are left out. The budget is shared out across lanes in turn, so no question crowds out the others; within a lane, the story carried by more sites comes first, newest on ties. The budget counts stories, because each document later costs a model call. Resolving Google News links uses the same ranking.
 - **Picking:** an article or filing before a post, the earliest report before later copies; at most two leads per story and run. Google News redirects are left for resolving. A URL is tried once; another lead of the same story can still be tried.
 - **Access:** a Bluesky post or Hacker News thread without a link out is its own content, stored from the entry point's text without a request. Filings are fetched from EDGAR and kept whole; articles go through Mozilla's Readability algorithm (`dom_smoothie`).
+- **Encoding:** a body is decoded by the charset in its `Content-Type`, else as UTF-8 if valid, else by the charset the page declares, else as Windows-1252, which is what older EDGAR filings without a declaration usually are (the SEC sends `text/html` without a charset). Two shareholder proposals (PX14A6G) read "Microsoft?s" and "pp. 7577": the filer's own HTML on sec.gov already contains these characters, so nothing in decoding can restore them, and quotes the model writes with proper apostrophes fail the quote check there.
 - **Politeness:** robots.txt is read once per host and honoured for the token `dragonfly` (RFC 9309: missing allows everything, unreadable allows nothing); one request per host every two seconds, eight hosts at a time. Publishers see the neutral user agent `dragonfly/0.1` (`DRAGONFLY_WEB_USER_AGENT`); the contact in `DRAGONFLY_USER_AGENT` goes only to sec.gov.
 - **Fetch the original URL:** the canonical URL (`www.` and `amp.` removed) identifies the lead and its document; the request goes to the URL as the entry point returned it.
 
@@ -395,22 +396,45 @@ This limits what an agent can reach, makes each call testable and loggable, and 
 
 ### Tool contract
 
-Every tool result uses the same envelope:
+Every tool result uses the same envelope (`domain::tools::Envelope`):
 
 ```json
 {
   "status": "ok | partial | stale | missing | error",
   "data": [],
-  "as_of": "timestamp of the newest evidence",
+  "as_of": "publication time of the newest evidence in data",
   "truncated": false,
   "note": "what is missing and what to try next"
 }
 ```
 
-- `search_claims` returns at most 20 claims, always with quotes and IDs, and includes opposing evidence when it exists.
-- `get_metric` returns an exact value or `missing`, never the nearest match.
-- `stale` depends on the type of claim: a quarterly figure ages differently from a job posting.
-- Every sentence containing a fact must cite claim IDs. Code rejects unknown IDs and numbers that do not match the cited claim.
+- `ok`: data. `partial`: data, but a part that was asked for is absent (no evidence against a question, a document not read yet). `stale`: data, all older than its kind stays current. `missing`: nothing; the note says why and what to try. `error`: bad arguments, named in the note. A tool never fails: an agent always gets an envelope.
+- **Staleness by claim type:** reported results, guidance and plans stay current for 100 days (about a quarter), events 45, assessments and opinions 30, rumours 14. A claim without a date is stale. Each claim carries its own `stale` flag.
+- Only accepted claims from main readings count; trial runs never reach an agent. The company is bound by code, not passed as an argument.
+
+### The tools
+
+`src/tools.rs`, with fixed queries in `src/store/tools.rs`. Each is a strict function definition for the Responses API (`tools::definitions()`); unknown arguments are an error.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `company_overview` | none | Name, tickers, CIK, websites; related entities by relation, at most 15 each, most widely known first |
+| `list_questions` | none | Open questions with origin, reason, and counts of claims that support, contradict or inform each; `partial` names questions lacking a side |
+| `search_claims` | `question_id`, `topic`, `text`, `claim_type`, `since`, `limit` (all optional, combined) | At most 20 claims with id, statement, exact quote, type, figure, topics, stances and source |
+| `get_metric` | `metric` | Every value of one metric, oldest first, each a claim with its period as the source states it |
+| `list_vocabulary` | `kind`: topic or metric | Labels with claims, how many and the newest evidence, at most 100 |
+| `get_document` | `document_id` | Source URL, site, title, kind, dates, summary, the article's relevance per question and in general, claim count |
+| `changes_since` | `since` | At most 20 claims stored since a date, those bearing on questions first; the note gives the total |
+
+How a search picks its 20: with `question_id`, claims from the articles scored most relevant to that question come first, then newer ones. No document gives more than 3 before every other document has had its turn, and supporting, contradicting and informing claims are taken in turn, so evidence against is never crowded out. `text` is Postgres full-text search over statement and quote (`websearch_to_tsquery`: phrases in quotes, `or`, `-word`).
+
+Names match exactly or not at all. `get_metric` and the `topic` filter compare names and aliases after dropping case, punctuation and filler words ("Azure revenue growth" finds the alias of "Azure sales growth"); otherwise the answer is `missing`, and the note lists labels sharing a word as suggestions, never as data. Metric periods are free text ("September quarter", "Q1 FY2027"); mapping them onto the company's fiscal calendar is not built, so the note asks the agent to compare period and basis before comparing values.
+
+A question raised after documents were read has no linked claims, since those readings were not judged against it; `search_claims` says so and suggests text or topic search.
+
+**Every call is logged** in `tool_call`: agent, tool, arguments, status, rows, truncated, note and duration. That shows how agents use the tools: which fail, which come back empty, and what they ask repeatedly. `dragonfly tool <company>` lists the definitions; `dragonfly tool <company> <name> '<json>'` calls one by hand (logged as agent `cli`).
+
+For the agents that write the primer (not built yet): every sentence containing a fact cites claim ids, and code rejects unknown ids and numbers that do not match the cited claim.
 
 ### Injected instructions
 

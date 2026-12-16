@@ -13,6 +13,7 @@ mod sec;
 mod select;
 mod sources;
 mod store;
+mod tools;
 
 use anyhow::{Context, Result, bail};
 use chrono::{Duration, Utc};
@@ -86,6 +87,15 @@ enum Command {
     /// Run one pipeline step on its own, for development.
     #[command(subcommand)]
     Step(Step),
+    /// Call one of the agents' database tools by hand and print its answer; the call is logged.
+    Tool {
+        company: String,
+        /// Tool name; omit to list the tools with their arguments.
+        name: Option<String>,
+        /// Arguments as JSON, e.g. '{"question_id": 2}'.
+        #[arg(default_value = "{}")]
+        arguments: String,
+    },
     /// Query entry points by hand and print JSON. Stores nothing.
     #[command(subcommand)]
     Debug(Debug),
@@ -278,6 +288,28 @@ async fn main() -> Result<()> {
         Command::Step(step) => {
             let store = open_store().await?;
             run_step(&store, &entry, &web, &google, step).await?;
+        }
+        Command::Tool {
+            company,
+            name,
+            arguments,
+        } => {
+            let store = open_store().await?;
+            let c = company_arg(&store, &company).await?;
+            let out = match name {
+                None => serde_json::Value::Array(tools::definitions()),
+                Some(name) => {
+                    let args: serde_json::Value =
+                        serde_json::from_str(&arguments).context("arguments must be JSON")?;
+                    let t = tools::Tools {
+                        store: &store,
+                        company: c.id,
+                        agent: "cli",
+                    };
+                    t.call(&name, &args).await
+                }
+            };
+            println!("{}", serde_json::to_string_pretty(&out)?);
         }
         Command::Debug(Debug::CompareExtract {
             company,

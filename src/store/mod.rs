@@ -20,6 +20,7 @@ pub mod questions;
 pub mod resolution;
 pub mod screen;
 pub mod story;
+pub mod tools;
 
 pub type CompanyId = i64;
 pub type QueryId = i64;
