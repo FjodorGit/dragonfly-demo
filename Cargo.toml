@@ -8,4 +8,5 @@ edition = "2024"
 
 [dependencies]
 domain = { path = "domain" }
-sqlx = "0.9.1"
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }

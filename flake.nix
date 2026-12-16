@@ -4,6 +4,8 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
+    process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
+    services-flake.url = "github:juspay/services-flake";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -13,6 +15,8 @@
   outputs =
     inputs@{ flake-parts, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
+      imports = [ inputs.process-compose-flake.flakeModule ];
+
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -21,7 +25,7 @@
       ];
 
       perSystem =
-        { system, ... }:
+        { config, system, ... }:
         let
           pkgs = import inputs.nixpkgs {
             inherit system;
@@ -34,10 +38,34 @@
               "rust-src"
             ];
           };
+
+          dbName = "dragonfly";
+          services = config.process-compose.services.services;
+          postgres = services.postgres.postgres;
         in
         {
+          process-compose.services = {
+            imports = [ inputs.services-flake.processComposeModules.default ];
+
+            # Needed for `services -D` and `services down`
+            cli.options = {
+              no-server = false;
+              port = 8079;
+            };
+
+            services.postgres.postgres = {
+              enable = true;
+              package = pkgs.postgresql_18;
+              superuser = "postgres";
+              initialDatabases = [ { name = dbName; } ];
+            };
+          };
+
           devShells.default = pkgs.mkShell {
+            inputsFrom = [ services.outputs.devShell ];
             packages = with pkgs; [
+              config.packages.services
+              sqlx-cli
               rustToolchain
               openssl
               pkg-config
@@ -45,6 +73,7 @@
             ];
             env = {
               RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
+              DATABASE_URL = "postgres://${postgres.superuser}@${postgres.listen_addresses}:${toString postgres.port}/${dbName}";
             };
           };
 

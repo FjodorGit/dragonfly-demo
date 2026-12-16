@@ -98,6 +98,9 @@ test-dashboard/
 /.envrc
 /.direnv/
 
+## services-flake
+/data/
+
 # Before adding new lines, see the comment at the top.
 
 
