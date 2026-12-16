@@ -1,0 +1,3 @@
+{"id":"resp_3","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"error":null,"model":"gpt-x",
+ "output":[{"type":"reasoning","id":"rs_3","summary":[]}],
+ "usage":{"input_tokens":90,"output_tokens":100}}

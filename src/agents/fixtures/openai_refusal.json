@@ -1,0 +1,4 @@
+{"id":"resp_2","status":"completed","error":null,"model":"gpt-x",
+ "output":[{"type":"message","id":"msg_2","role":"assistant",
+  "content":[{"type":"refusal","refusal":"I can't help with that."}]}],
+ "usage":{"input_tokens":80,"output_tokens":10}}

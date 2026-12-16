@@ -70,10 +70,14 @@
               openssl
               pkg-config
               deno
+              pgcli
+              # Local model server for development; Vulkan uses the GPU and is in the binary cache.
+              ollama-vulkan
             ];
             env = {
               RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
               DATABASE_URL = "postgres://${postgres.superuser}@${postgres.listen_addresses}:${toString postgres.port}/${dbName}";
+              PAGER = "nvim -R -c 'set nowrap' -";
             };
           };
 

@@ -1,0 +1,5 @@
+{"id":"resp_1","status":"completed","error":null,"incomplete_details":null,"model":"gpt-x-2026-01-01",
+ "output":[{"type":"reasoning","id":"rs_1","summary":[]},
+  {"type":"message","id":"msg_1","status":"completed","role":"assistant",
+   "content":[{"type":"output_text","text":"{\"picks\":[1,2]}","annotations":[]}]}],
+ "usage":{"input_tokens":120,"output_tokens":45,"total_tokens":165}}

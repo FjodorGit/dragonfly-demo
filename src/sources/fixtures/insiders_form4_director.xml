@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<ownershipDocument>
+    <documentType>4</documentType>
+    <issuer><issuerCik>0000320193</issuerCik></issuer>
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001000003</rptOwnerCik>
+            <rptOwnerName>LEVINSON ARTHUR D</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerRelationship>
+            <isDirector>true</isDirector>
+            <isOfficer>false</isOfficer>
+            <officerTitle></officerTitle>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+</ownershipDocument>

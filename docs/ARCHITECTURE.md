@@ -47,6 +47,51 @@ Two triggers start an investigation:
 
 The second matters because important evidence, such as a filing footnote, often never trends.
 
+### Entry points
+
+We choose the search infrastructure; the system chooses the sources. These entry points are fixed and identical for every company. Only the company name, and entities found from it, go into the queries.
+
+| Entry point | Used for | Limits | Tested 2026-12-16 |
+|---|---|---|---|
+| Wikidata | Resolve products, people and subsidiaries to improve every other query | Can be outdated; used for search terms, not evidence | Works |
+| EDGAR ticker list and submissions | Resolve the company, list its filings | SEC registrants only | Works |
+| EDGAR full-text search | What other companies' filings say about it | SEC filings only | Works |
+| GDELT | Broad, worldwide news | Noisy; returns links, not article text | Works |
+| Google News RSS | News by query, with publisher | Links are Google redirects; Google blocks automated resolution, so leads keep the Google link | Works |
+| Hacker News search | Practitioner discussion and links to niche blogs | Mostly technology | Works |
+| Bluesky search | Social media: public posts and the links they share | Noisy; smaller audience than X | Works |
+| OpenAI web search | Evidence gaps, niche sources, companies outside EDGAR | Costs money | Not yet, needs the key |
+
+An entry point supplies **leads, not evidence**. A claim is credited to the publisher or filing behind the link, and only those become followed sources. EDGAR is the exception: the company's own filings are followed from the start.
+
+If one entry point fails, the others continue and we get an alert.
+
+**In code** (`src/sources/`): one file per entry point, each with a pure `parse` tested on a saved response in `fixtures/`. Search entry points return `domain::lead::Lead`; Wikidata and EDGAR together resolve a name into `domain::entity::CompanyProfile`. A lead's `site` (the publisher's host) is what maps it to a source; for Google News it comes from the feed, since the link is a redirect. `entry.rs` dispatches with an enum and runs all searches concurrently; a failing entry point yields an error in its `Outcome` and never stops the others. Each API has its own `Pacer`; both EDGAR connectors share one, because the SEC limits per IP. SEC and Wikimedia reject requests without a real contact, so `DRAGONFLY_USER_AGENT="<name> <email>"` is required. Try it with `dragonfly entry resolve|search`.
+
+**Persistence:** `dragonfly company add <name>` resolves the company, stores it and its entities, and saves a fixed query set from `domain::plan` (the company everywhere, subsidiaries, products qualified with the company name, top executives; capped per type). `dragonfly ingest` runs every active query from its cursor (last success minus one hour; 30 days on the first run) and stores the raw responses, one `lead` per canonical URL (`domain::canonical`) and a `lead_sighting` per appearance. A failed run keeps its cursor, so the next run retries the same window. An advisory lock prevents overlapping runs, and runs left open by a crash are closed at the next start. The command exits non-zero when an entry point failed on every query. The database keeps its data: schema changes are new numbered files in `migrations/`, applied with `sqlx migrate run`; applied migrations are never edited.
+
+**Choosing entities:** Wikidata statements with an end time, dissolved subsidiaries and discontinued products are dropped, and the rest carry their sitelink count, a rough popularity signal. Without a model, the plan takes the most widely covered entities per type. `dragonfly company select <id>` asks one model call, given the open questions, which entities matter and which important ones are missing (Wikidata lists generic classes such as "software" as Microsoft products and lacks Copilot and Microsoft 365). The output is strict structured output whose schema only allows the offered entity and question ids; code then drops unknown ids and unsafe phrases, stores proposals as entities with `origin = 'model'`, rewrites the active queries and records the whole exchange as a `decision` linked to its `model_call`. `--dry-run` prints the request without sending it.
+
+**Profile from the annual report:** Wikidata is kept for identity (ids, aliases, tickers, website) and as the fallback outside EDGAR. For SEC registrants, `dragonfly company profile <id>` fetches the latest 10-K, stores its text as a `document`, and code cuts out Item 1 (Business), the executive officers list and Item 1A (Risk factors). One structured-output call lists the segments, products, competitors, partners and executives named there, each with a verbatim quote. Code accepts an entity only if its quote occurs in the stored text and contains its name, so every filing entity can be traced to a passage in a dated report. Entities already known from Wikidata keep their origin and gain the quote.
+
+**Officers, directors and peers from SEC filings:** no model is involved. `company add` (and `company sec <id>`) reads the ownership reports (Forms 3 and 4) filed about the issuer in the last 24 months. They are structured XML with each person's name, officer or director status and current title. That makes them more current than the 10-K or Wikidata, and they also cover companies like Apple whose 10-K defers the officer list to the proxy statement. A person matches an existing entity by surname and compatible first name ("Tim Cook" / "Timothy D. Cook"); once filings name the executives, Wikidata-only executives are treated as former and are not searched. The latest proxy statement's compensation peer group is matched against the SEC ticker list and stored as `peer` entities with their CIK. A peer is a public company of similar size and talent market, not necessarily a product competitor, so peers are context and not search terms. Private competitors (Anthropic, OpenAI) appear in no SEC filing; they come from the open questions or a model's proposal. Every report and statement is stored as a `document`, and each run as a `decision`. `company people <id>` then sends the stored executives and board members to the cheapest model, which groups spellings of the same person (nicknames, surname-first filed forms) and names the form news uses (`search_name`). Code accepts a group only if its members share a surname and the search name ends in one of their words; duplicates are merged into the most widely covered entity, every spelling is kept in `aliases`, and queries search by `search_name`.
+
+**Model server:** every model call goes through the OpenAI Responses API with strict JSON-schema output. `DRAGONFLY_LLM_URL` points it at any server speaking that API instead; in development that is a local Ollama from the dev shell (`ollama serve`, model `qwen3:8b`, set via `DRAGONFLY_MODEL_RESOLVE` / `DRAGONFLY_MODEL_SELECT`). The schema, the checks in code and the `model_call` log are the same either way. An 8B local model groups spellings reliably but knows fewer common names ("Bradford L. Smith" stays formal) and reads long filings slowly.
+
+First run: resolve the company, find its website, products, executives, partners and competitors, and based on the open questions query every entry point with them.
+
+**Deferred:** Apple podcast search. It works without a key and leads to show feeds; start with show notes and published transcripts.
+
+**Ideas for later, not planned:**
+
+| Entry point | Would add | Note |
+|---|---|---|
+| CourtListener | US lawsuits and filings | Needs an account token |
+| GitHub search | Developer activity, public docs | Only for companies where it fits |
+| arXiv, OpenAlex | Research on products and technology | Only for companies where it fits |
+| Federal Register | US rules and agency notices | Very noisy by name |
+| Bing News RSS | Second news index | Overlaps with GDELT and Google News; owned by Microsoft |
+
 ## Modules
 
 | Module | Does | Must never |
@@ -101,6 +146,12 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 | `primer_version` | Primer content and the claims it cites |
 | `feedback` | PM reactions |
 | `job_run` | Status, cost, duration, errors |
+| `model_call` | Every model request and raw response, with token counts, also when it failed |
+| `search_query` | One phrase for one entry point, the entity it came from, and its cursor |
+| `entry_run` | Each run of a query: since, status, leads found and new, error |
+| `raw_page` | Every entry point response as received |
+| `lead` | One row per canonical URL, as first seen |
+| `lead_sighting` | Every time an entry point returned a lead, with rank, `via` and engagement |
 
 **History:** each claim records the period it describes, when it was published and when we recorded it. A revision is a new row with `supersedes_id`. This can answer "what did we believe last Tuesday?"
 
@@ -349,7 +400,7 @@ Every miss is kept for the report.
 5. Analyst, critique and interface
 6. PM feedback, second company, injection and restore tests
 
-**Out of scope for now:** Reddit, X, podcast transcription, runtime plugins, vector search.
+**Out of scope for now:** Reddit, X, podcasts, runtime plugins, vector search.
 
 ## Open decisions
 

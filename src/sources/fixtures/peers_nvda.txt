@@ -1,0 +1,16 @@
+Our CC reviews and approves all NEO compensation decisions, with input from Mr. Huang and Semler Brossy. At the CC’s direction, Semler Brossy and management recommended a peer group for our Fiscal 2026 executive pay program, which the CC approved. Semler Brossy provided data on CEO compensation from the peer group companies to inform the CC on Mr. Huang’s compensation and management gathered peer data from the Radford Global Technology Survey, or the Radford Survey, to inform Mr. Huang’s recommendations for other NEOs’ compensation. The CC considered Semler Brossy’s advice, Mr. Huang’s recommendations, and management’s proposed Fiscal 2026 performance goals, before making its final decisions on Fiscal 2026 NEO compensation. The CC certified compensation payouts for performance periods that concluded at the end of Fiscal 2026 under the Variable Cash Plan and for SY PSUs granted in Fiscal 2026 and MY PSUs granted in Fiscal 2024. The CC also oversaw management’s Fiscal 2026 compensation risk analysis.
+Peer Companies and Market Compensation Data
+We believe our peers should be companies that compete with us for executive talent, have an established business, market presence, and complexity similar to NVIDIA, and are of similar size, measured by revenue or market capitalization at approximately 1/3 - 3.5x ours. After consulting with management, and based on Semler Brossy’s recommendation, the CC determined in December 2024 that the existing peer group remained appropriate for Fiscal 2026, with the following adjustments: (i) removing Adobe Inc., Advanced Micro Devices, Inc., and SAP SE due to their revenue and market capitalization being below our target range (and also, for Adobe and SAP, because of limited direct business relevance); and (ii) adding Alphabet Inc., Amazon.com, Inc., Apple Inc., and Microsoft Corporation as competitors for talent with revenue and market capitalization being within our target range. These changes resulted in the following Fiscal 2026 peer group:
+Fiscal 2026 Peer Group
+
+Alphabet Inc. (GOOG) Meta Platforms, Inc. (META)
+Amazon.com, Inc. (AMZN) Microsoft Corporation (MSFT)
+Apple Inc. (AAPL) Netflix, Inc. (NFLX)
+Broadcom Inc. (AVGO) Oracle Corporation (ORCL)
+Cisco Systems, Inc. (CSCO) Qualcomm Incorporated (QCOM)
+International Business Machines Corporation (IBM) Salesforce, Inc. (CRM)
+Intel Corporation (INTC) Visa Inc. (V)
+40
+Table of Contents
+Our CC selected each member of the peer group based on a combination of the factors described above. As a result, while some peer companies were outside our targeted size range, the CC determined they were still appropriate due to their established businesses and relevance as competitors for talent.
+To determine our Fiscal 2026 peer group, the CC reviewed our trailing 12-month revenue (reported through our third quarter results for Fiscal 2025) and market capitalization as of November 2024. They compared these metrics to the 75th percentile, median, and 25th percentile of peer group companies, as follows:

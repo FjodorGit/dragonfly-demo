@@ -1,0 +1,49 @@
+{
+  "hits": [
+    {
+      "objectID": "50917281",
+      "title": "Windows 11 dropping Legacy BIOS boot code, ending unsupported PC bypasses",
+      "url": "https://support.microsoft.com/en-us/servicing/os/windows/docs/2026/12/kb5143468-legacy-bios-boot-support-removal-from-future-windows-releases",
+      "author": "IrsyadAminuddin",
+      "points": 2,
+      "created_at": "2026-12-16T10:03:56Z",
+      "story_text": null
+    },
+    {
+      "objectID": "50917216",
+      "title": "Why didn't Explorer automatically clean up broken notification icons?",
+      "url": "https://devblogs.microsoft.com/oldnewthing/20261214-00/?p=112949/",
+      "author": "nikbackm",
+      "points": 1,
+      "created_at": "2026-12-16T09:56:58Z",
+      "story_text": null
+    },
+    {
+      "objectID": "50915634",
+      "title": "NemesIIS worm hunts and infects unpatched Microsoft IIS servers",
+      "url": "https://www.theregister.com/security/2026/12/15/nemesiis-worm-comes-alive-hunts-and-infects-unpatched-microsoft-iis-servers/5316807",
+      "author": "offmycloud",
+      "points": 5,
+      "created_at": "2026-12-16T06:15:26Z",
+      "story_text": null
+    },
+    {
+      "objectID": "50914348",
+      "title": "Phishing kit hijacks 2,800 Microsoft 365 accounts in automated attacks",
+      "url": "https://www.bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds/",
+      "author": "MadrasThorn",
+      "points": 5,
+      "created_at": "2026-12-16T03:14:58Z",
+      "story_text": null
+    },
+    {
+      "objectID": "50913183",
+      "title": "Live Workshop: Detecting Unauthorized AI Agents (OpenClaw) in Microsoft Intune",
+      "url": "https://www.eventbrite.co.uk/e/mastering-ai-powered-endpoint-management-with-microsoft-intune-and-security-tickets-2003425817551",
+      "author": "kartikeypan",
+      "points": 2,
+      "created_at": "2026-12-16T00:51:06Z",
+      "story_text": null
+    }
+  ]
+}

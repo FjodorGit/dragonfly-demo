@@ -1,0 +1,194 @@
+{
+  "posts": [
+    {
+      "uri": "at://did:plc:46kzslzdb5bzaojaii7hvx6u/app.bsky.feed.post/3n4rq4msanc2y",
+      "author": {
+        "handle": "furkangozukara.bsky.social"
+      },
+      "record": {
+        "text": "Microsoft VASA-1 brings the static Mona Lisa painting to life rapping in real time—expressive eyebrows, lip sync, and natural head motion from one image + audio.\n\nwww.youtube.com/watch?v=C2vt...\n\n#VASA1 #TalkingAvatar #AIVideo",
+        "createdAt": "2026-12-16T10:13:02.865Z",
+        "langs": [
+          "en"
+        ],
+        "facets": [
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#link",
+                "uri": "https://www.youtube.com/watch?v=C2vt9qcsVNo"
+              }
+            ],
+            "index": {
+              "byteEnd": 196,
+              "byteStart": 165
+            }
+          },
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#tag",
+                "tag": "VASA1"
+              }
+            ],
+            "index": {
+              "byteEnd": 204,
+              "byteStart": 198
+            }
+          },
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#tag",
+                "tag": "TalkingAvatar"
+              }
+            ],
+            "index": {
+              "byteEnd": 219,
+              "byteStart": 205
+            }
+          },
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#tag",
+                "tag": "AIVideo"
+              }
+            ],
+            "index": {
+              "byteEnd": 228,
+              "byteStart": 220
+            }
+          }
+        ],
+        "embed": {
+          "$type": "app.bsky.embed.images",
+          "external": null,
+          "media": null
+        }
+      },
+      "likeCount": 0,
+      "repostCount": 0,
+      "indexedAt": "2026-12-16T10:13:07.748Z"
+    },
+    {
+      "uri": "at://did:plc:l6xkwkkm4lc3eq5j4qtcjhvw/app.bsky.feed.post/3n4rq4l6bkk2e",
+      "author": {
+        "handle": "tornikeo.bsky.social"
+      },
+      "record": {
+        "text": "AI-assisted attacks took unemployment sites offline in nine states and led Maryland to declare an emergency. More than 80 government agencies were separately targeted through a flaw in Microsoft IIS, the web server software agencies use to host sites, including NASA and the Energy Department.",
+        "createdAt": "2026-12-16T10:13:01.161Z",
+        "langs": [
+          "en"
+        ],
+        "facets": null,
+        "embed": {
+          "$type": "app.bsky.embed.images",
+          "external": null,
+          "media": null
+        }
+      },
+      "likeCount": 0,
+      "repostCount": 0,
+      "indexedAt": "2026-12-16T10:13:06.847Z"
+    },
+    {
+      "uri": "at://did:plc:f2j4ky5nbyu52yr5mopoj5tl/app.bsky.feed.post/3n4rq26qf7w2y",
+      "author": {
+        "handle": "refusenikmag.bsky.social"
+      },
+      "record": {
+        "text": "Indie Developers Challenge Microsoft over Military Cloud Contracts\n\nAt The Game Awards, independent game studio House House called for a boycott of Xbox over Microsoft’s cloud infrastructure deals with the Israeli military. The protest punctures the corporate ficti…\n\nwww.refusenik.com/articles/indi…",
+        "createdAt": "2026-12-16T10:11:39.743Z",
+        "langs": null,
+        "facets": [
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#link",
+                "uri": "https://www.refusenik.com/articles/indie-developers-challenge-microsoft-over-military-cloud-contracts?utm_source=bluesky&utm_medium=social&utm_campaign=article-indie-developers-challenge-microsoft-over-military-cloud-contracts"
+              }
+            ],
+            "index": {
+              "byteEnd": 306,
+              "byteStart": 272
+            }
+          }
+        ],
+        "embed": {
+          "$type": "app.bsky.embed.external",
+          "external": {
+            "uri": "https://www.refusenik.com/articles/indie-developers-challenge-microsoft-over-military-cloud-contracts?utm_source=bluesky&utm_medium=social&utm_campaign=article-indie-developers-challenge-microsoft-over-military-cloud-contracts",
+            "title": "Indie Developers Challenge Microsoft over Military Cloud Contracts"
+          },
+          "media": null
+        }
+      },
+      "likeCount": 0,
+      "repostCount": 0,
+      "indexedAt": "2026-12-16T10:11:41.741Z"
+    },
+    {
+      "uri": "at://did:plc:ooo435yldsmrjox36vvot3ke/app.bsky.feed.post/3n4rpyjifns26",
+      "author": {
+        "handle": "kode24.no"
+      },
+      "record": {
+        "text": "Rapporten anbefalte ikke Oslo kommune å skrote Microsoft over natta, men Hallstein Bjercke er likevel optimist for en friere framtid: \n\n– Jeg er opptatt av at vi skal få større digital handlefrihet, ikke at vi skal bytte ut all teknologi over natta. 💪",
+        "createdAt": "2026-12-16T10:10:45.180Z",
+        "langs": [
+          "nb"
+        ],
+        "facets": null,
+        "embed": {
+          "$type": "app.bsky.embed.external",
+          "external": {
+            "uri": "https://www.kode24.no/artikkel/oslo-skal-bruke-europeisk-der-vi-kan-microsoft-der-vi-ma/281131",
+            "title": "– Oslo skal bruke europeisk der vi kan, Microsoft der vi må"
+          },
+          "media": null
+        }
+      },
+      "likeCount": 0,
+      "repostCount": 0,
+      "indexedAt": "2026-12-16T10:10:48.346Z"
+    },
+    {
+      "uri": "at://did:plc:2ow4s6cci5ylwwdedvx3qtkx/app.bsky.feed.post/3n4rpoxeuav25",
+      "author": {
+        "handle": "tech-trending.bsky.social"
+      },
+      "record": {
+        "text": "Windows 11のデータ消去（サニタイズ）機能が強化、PCを廃棄・譲渡する前の安全なデータ消去に／「クラウド リビルド」へ統合、さらにコマンドラインツール「DataSanitization.exe」も提供\nforest.watch.impress.co.jp/docs/news/21...",
+        "createdAt": "2026-12-16T10:05:24.189Z",
+        "langs": null,
+        "facets": [
+          {
+            "features": [
+              {
+                "$type": "app.bsky.richtext.facet#link",
+                "uri": "https://forest.watch.impress.co.jp/docs/news/2165123.html"
+              }
+            ],
+            "index": {
+              "byteEnd": 289,
+              "byteStart": 247
+            }
+          }
+        ],
+        "embed": {
+          "$type": "app.bsky.embed.external",
+          "external": {
+            "uri": "https://forest.watch.impress.co.jp/docs/news/2165123.html",
+            "title": "Windows 11のデータ消去（サニタイズ）機能が強化、PCを廃棄・譲渡する前の安全なデータ消去に／「クラウド リビルド」へ統合、さらにコマンドラインツール「DataSanitization.exe」も提供"
+          },
+          "media": null
+        }
+      },
+      "likeCount": 0,
+      "repostCount": 0,
+      "indexedAt": "2026-12-16T10:05:24.841Z"
+    }
+  ]
+}
