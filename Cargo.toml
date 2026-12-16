@@ -1,0 +1,11 @@
+[workspace]
+members = ["domain"]
+
+[package]
+name = "dragonfly"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+domain = { path = "domain" }
+sqlx = "0.9.1"

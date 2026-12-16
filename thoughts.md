@@ -1,0 +1,2 @@
+- flexibile plugin harness like deepseek -> paper
+- interest group, simulate roles of people and sentiment
