@@ -1,0 +1,38 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "./solid-ui.css";
+@import "@fontsource-variable/hanken-grotesk";
+
+:root {
+  color-scheme: light;
+  --radius: 0;
+  --background: #e5e7e7;
+  --foreground: #161818;
+  --muted: #f5f6f6;
+  --muted-foreground: #565b5b;
+  --border: #aeb3b3;
+  --ring: #161818;
+  --signal: #ffb800;
+}
+
+@theme inline {
+  --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --color-signal: var(--signal);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--signal);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

@@ -339,18 +339,18 @@ pub async fn report(
             }
             md.push('\n');
         }
-        let dropped: usize = o.problems.last().map_or(0, Vec::len);
+        let check = match (o.status, o.problems.first()) {
+            (_, None) => "passed the citation check first time".to_string(),
+            ("repaired", Some(p)) => format!("fixed {} problems the citation check found", p.len()),
+            (_, Some(_)) => format!(
+                "{} points dropped after the citation check",
+                o.problems.last().map_or(0, Vec::len)
+            ),
+        };
         writeln!(
             md,
-            "*{} · {} tool calls · {} · {} problems in the final check*\n",
-            o.status,
-            o.tool_calls,
-            if o.problems.is_empty() {
-                "passed the citation check first time".to_string()
-            } else {
-                format!("{} rounds with problems", o.problems.len())
-            },
-            dropped
+            "*{} · {} tool calls · {check}*\n",
+            o.status, o.tool_calls
         )?;
         for p in std::iter::once(&v.balance)
             .chain(&v.supports)

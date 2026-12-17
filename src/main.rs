@@ -1,8 +1,10 @@
 mod agents;
 mod analyst;
+mod api;
 mod extract;
 mod fetch;
 mod group;
+mod headline;
 mod ingest;
 mod people;
 mod profile;
@@ -40,6 +42,8 @@ const DEFAULT_SCREEN_MODEL: &str = "gpt-6-luna";
 const DEFAULT_EXTRACT_MODEL: &str = "gpt-6-luna";
 /// One call per run that shapes everything read after it, so the stronger model.
 const DEFAULT_QUESTIONS_MODEL: &str = "gpt-6.1-terra";
+/// One call, and the first thing the reader sees. Override with DRAGONFLY_MODEL_HEADLINE.
+const DEFAULT_HEADLINE_MODEL: &str = "gpt-6.1-terra";
 const DEFAULT_ANALYST_MODEL: &str = "gpt-6.1-terra";
 /// Documents read per company and run.
 const EXTRACT_DOCUMENTS: usize = 50;
@@ -85,6 +89,13 @@ enum Command {
         /// Most documents to read into claims per company in this run.
         #[arg(long, default_value_t = EXTRACT_DOCUMENTS)]
         extract_documents: usize,
+    },
+    /// Serve the primer: the read API, and the built interface if there is one.
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        listen: std::net::SocketAddr,
+        #[arg(long, default_value = "web/dist")]
+        web: std::path::PathBuf,
     },
     /// Run one pipeline step on its own, for development.
     #[command(subcommand)]
@@ -168,6 +179,13 @@ enum Step {
         questions: Vec<i64>,
         #[arg(long, default_value = "reports/analysis.md")]
         out: std::path::PathBuf,
+    },
+    /// Pick the figure that opens the primer, from the claims read so far.
+    Headline {
+        company: String,
+        /// Print the model request without sending it.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Propose open questions from the claims read so far; code keeps those several sources back.
     Questions {
@@ -296,6 +314,7 @@ async fn main() -> Result<()> {
             )
             .await?;
         }
+        Command::Serve { listen, web } => api::serve(open_store().await?, listen, &web).await?,
         Command::Step(step) => {
             let store = open_store().await?;
             run_step(&store, &entry, &web, &google, step).await?;
@@ -572,6 +591,10 @@ async fn run_step(
             let c = company_arg(store, &company).await?;
             analyze_step(store, &c, &questions, &out).await?;
         }
+        Step::Headline { company, dry_run } => {
+            let c = company_arg(store, &company).await?;
+            headline::pick(store, &headline_model(), &c, dry_run).await?;
+        }
         Step::Questions { company, dry_run } => {
             let c = company_arg(store, &company).await?;
             questions::propose(store, &questions_model(), c.id, dry_run).await?;
@@ -678,7 +701,7 @@ async fn debug_passages(store: &Store, c: &CompanyRow, document: Option<i64>) ->
     for d in store.lead_documents(c.id).await? {
         let doc = match d.kind.as_str() {
             "post" => Doc::Post,
-            "filing" => Doc::Filing {
+            "filing" | "annual_report" | "proxy_statement" => Doc::Filing {
                 form: d.filing_form.as_deref().unwrap_or_default(),
                 own: d.own,
                 filer: d.filer.as_deref(),
@@ -866,6 +889,10 @@ async fn fetch_step(store: &Store, web: &Web, c: &CompanyRow, stories: usize) ->
         outcomes.join(", "),
         s.need_resolving,
     );
+    let completed = fetch::complete_filings(store, web, c.id).await?;
+    if completed > 0 {
+        eprintln!("{}: fetch completed {completed} cut-off filings", c.name);
+    }
     for n in store.fetch_counts(c.id).await? {
         eprintln!(
             "  all attempts: {:<12} {:>5} from {:>4} sites",
@@ -992,6 +1019,10 @@ fn analyst_model() -> String {
 
 fn questions_model() -> String {
     std::env::var("DRAGONFLY_MODEL_QUESTIONS").unwrap_or_else(|_| DEFAULT_QUESTIONS_MODEL.into())
+}
+
+fn headline_model() -> String {
+    std::env::var("DRAGONFLY_MODEL_HEADLINE").unwrap_or_else(|_| DEFAULT_HEADLINE_MODEL.into())
 }
 
 fn select_model() -> String {

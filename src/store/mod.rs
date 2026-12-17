@@ -17,6 +17,7 @@ pub mod fetch;
 pub mod model;
 pub mod passages;
 pub mod people;
+pub mod primer;
 pub mod questions;
 pub mod resolution;
 pub mod screen;

@@ -9,6 +9,7 @@ pub const RULE_VERSION: &str = "screen/3";
 pub const MAX_REASON_CHARS: usize = 300;
 
 /// The company's own reports, followed without asking: they are what it says about itself.
+/// Their press-release exhibits (EX-99) count too.
 const OWN_REPORTS: &[&str] = &[
     "10-K", "10-Q", "8-K", "DEF 14A", "20-F", "40-F", "6-K", "10-KT",
 ];
@@ -39,7 +40,11 @@ pub enum RuleOutcome {
 pub fn rule(lead: &LeadFacts<'_>, company_cik: Option<u64>) -> RuleOutcome {
     let base = lead.filing_form.map(|f| f.trim().trim_end_matches("/A"));
     let own = lead.filing_cik.is_some() && lead.filing_cik == company_cik;
-    if own && base.is_some_and(|b| OWN_REPORTS.iter().any(|f| f.eq_ignore_ascii_case(b))) {
+    let own_report = |b: &str| {
+        OWN_REPORTS.iter().any(|f| f.eq_ignore_ascii_case(b))
+            || b.to_ascii_uppercase().starts_with("EX-99")
+    };
+    if own && base.is_some_and(own_report) {
         return RuleOutcome::Follow("the company's own report");
     }
     if let Some(base) = base
@@ -271,6 +276,13 @@ mod tests {
     fn rules() {
         let own = facts(Some("10-Q"), Some("10-Q"), Some(789019));
         assert!(matches!(rule(&own, Some(789019)), RuleOutcome::Follow(_)));
+        let release = facts(Some("EX-99.1"), Some("EX-99.1"), Some(789019));
+        assert!(matches!(
+            rule(&release, Some(789019)),
+            RuleOutcome::Follow(_)
+        ));
+        let others = facts(Some("EX-99.1"), Some("EX-99.1"), Some(1));
+        assert_eq!(rule(&others, Some(789019)), RuleOutcome::AskModel);
         let own_4 = facts(Some("4"), Some("4"), Some(789019));
         assert!(matches!(rule(&own_4, Some(789019)), RuleOutcome::Skip(_)));
         let proposal = facts(Some("PX14A6G"), Some("PX14A6G"), Some(789019));

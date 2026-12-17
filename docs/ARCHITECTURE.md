@@ -54,7 +54,7 @@ We choose the search infrastructure; the system chooses the sources. These entry
 | Entry point | Used for | Limits | Tested 2026-12-16 |
 |---|---|---|---|
 | Wikidata | Resolve products, people and subsidiaries to improve every other query | Can be outdated; used for search terms, not evidence | Works |
-| EDGAR ticker list and submissions | Resolve the company, list its filings | SEC registrants only | Works |
+| EDGAR ticker list and submissions | Resolve the company, list its filings, and always its current reports (see "Primary filings") | SEC registrants only | Works |
 | EDGAR full-text search | What other companies' filings say about it | SEC filings only | Works |
 | GDELT | Broad, worldwide English news with titles and the names each article mentions | Read from the GKG files published every 15 minutes, not the rate-limited API: about 6 MB per file, at most one day back, ranked by mentions and capped at 400 per run | Works |
 | Google News RSS | News by query, with publisher | Links are Google redirects; resolving them needs an undocumented Google API, so leads keep the Google link and are resolved only when followed (see "Resolving Google News") | Works |
@@ -146,6 +146,20 @@ Each step is a separate, rerunnable job that takes what the previous one left un
 **Lanes and coverage** (`domain::relevance`). A story counts in the lane of the question most of its leads were followed for; otherwise, if a lead was followed as general news, in the general lane, but only once at least 2 sites carry it: a one-off report is never read on general grounds, and the more sites carry a story, the higher it ranks. The company's own reports rank in the general lane as if 8 sites carried them.
 
 Every verdict is a `lead_screen` row with method, verdict, reason, labels, `model_call_id` and rule version. Leads an answer leaves out, or whose batch fails, stay unscreened and are offered again. A credit, key or access error stops the run after the first failed call instead of logging hundreds. Default model `gpt-6-luna`, set with `DRAGONFLY_MODEL_SCREEN`; with the local `qwen3:8b` a batch of 10 takes about a minute and the labels are generous (bot posts about a Windows exploit rated major), so thresholds are tuned on the gold set, not on the local model.
+
+### Primary filings
+
+News says what others think of the company's figures; its filings state them. The first analyst run found none behind Q2's case: the latest 10-Q was older than the 30-day first look-back, and the 10-K and proxy statement stored at company setup had never been read (extraction only took documents that came through a lead, and treated other kinds as articles).
+
+So every run of the EDGAR submissions query returns, whatever its look-back, the company's current reports (`edgar::primary_reports`): the newest 10-K, the 10-Qs filed since (at most 3), the newest proxy statement (DEF 14A), and the earnings 8-Ks (item 2.02) of the last 400 days (at most 4), each with its press-release exhibits. The 8-K itself is a cover page; the figures are in the exhibit, found in the filing folder's `index.json` by file name (`ex99_1.htm` becomes form EX-99.1). They are leads like any other, so they are followed by rule (own reports and their EX-99 exhibits), grouped, fetched and read. Returning them again on later runs only adds sightings. Documents stored without a lead (the 10-K and proxy statement from setup) are read as the company's own filings and ranked like its reports.
+
+A 10-K's risk factors and MD&A run to about 130,000 characters, so a reading keeps up to one claim per 2,500 characters read: 25 for an article, about 53 for that 10-K, at most 60 (`claims::max_claims`); the model is told the cap.
+
+**Cut-off filings.** With inline XBRL a 10-Q is about 5 MB of HTML, and fetching stopped at 3 MB, so the first 10-Q fetched ended inside its balance sheet, before the MD&A. Bodies from sec.gov may now be 40 MB. Every complete 10-K and 10-Q ends with its signature page; the fetch step fetches the company's 10-Ks and 10-Qs without one again and extends their text. That is the one change made to a stored document, and only when the new text begins with the old (but for its last 500 characters, where the cut fell), so every quote checked against the old text still holds.
+
+**One filing, one reading.** The 10-K stored at setup (`www.sec.gov`) and fetched as a lead (`sec.gov`) are two documents; only the first with a given accession number and form is read. Unread documents are taken newest first on ties, so the latest 10-Q and earnings release come before older ones.
+
+**Result for Microsoft:** the 10-Q (129,639 characters read, 23 claims), the 10-K (30), the proxy statement (16) and four earnings releases (9 to 12 each) are read; the claims now hold the company's own backlog ($677 billion, up 73%), Azure growth (48%), Microsoft Cloud gross margin (66%), OpenAI investment gains and the 10-Q's warning that benefits from strategic AI relationships may not materialise.
 
 ### Grouping by headline
 
@@ -449,7 +463,13 @@ A question raised after documents were read has no linked claims, since those re
 
 `analysis` keeps each verdict with its status, every round's problems, the strength per side, the model calls and the tool-call count; `analysis_citation` keeps each cited claim and the side it supports.
 
+**Second run, with the filings read (2026-12-17):** primary claims now back each question (Q3's case against rests on 7 of 11 cited claims from filings; Q2 cites the 10-Q's backlog, Azure growth and OpenAI risk factors), $0.32 in all. All three were `repaired`: each first answer was rejected, every time for the figure "10", which was the form name "10-Q" read as a number. The agent got around it by writing "quarterly filing"; the check now ignores form names (10-Q, 8-K, 20-F, S-1). So the repair round works, and the first live rejections found a bug in the check, not in the agent.
+
 **First run, Microsoft Q1–Q3 (2026-12-17):** all three accepted at the first check, 15 tool calls each, $0.26 in all. The verdicts search for evidence against as hard as for, and name their own gaps (no current OpenAI share of backlog, no seat or churn data, no chip evidence). The strength tables show the weakness: Q2's case rests on two sites (TIKR, the Motley Fool) and no filing: the latest 10-Q is older than the 30 days the first ingest searched, so the backlog figures come second-hand. The company's periodic reports should be fetched at setup, like the 10-K.
+
+### The opening figure
+
+`dragonfly step headline <company>` picks the one figure above the questions. A model (`gpt-6.1-terra`, `DRAGONFLY_MODEL_HEADLINE`) gets up to 200 current reported figures and guidance and ranks three by how much they would surprise an informed investor. Code (`domain::headline`) shows the first whose quote states the figure and whose caption adds no other number. The figure itself is set from the claim, never from the model's text. Each pick is a `decision` of kind `pick_headline`, with the ranking and what was passed over. Like `analyze`, it is not part of `run` yet.
 
 ### Injected instructions
 
@@ -576,6 +596,15 @@ Every miss is kept for the report.
 1. **First screen:** the big questions, current answer, confidence, best evidence each way, and what would change the answer.
 2. **Return visit:** what changed since last time, and why it matters.
 3. **Trail:** any number to its quote, source, and the decision to believe it.
+
+**Built:** the first screen and the trail from a point to its quote and source. `dragonfly serve` answers `GET /api/companies` and `GET /api/companies/{id, ticker or name}`, and serves `web/dist`; `/<ticker>` opens a company. `web` is Solid 2 with Solid UI (accordion, toggle group) on Deno:
+
+```sh
+cd web && deno install && deno task build   # then: dragonfly serve, http://127.0.0.1:8080
+deno task dev                               # live reload; passes /api to dragonfly serve
+```
+
+Yellow only ever marks what is open. Each dot is one cited claim, filled if it comes from a filing. Sources are named by filing form, because a filing under the company's CIK need not be its own: a PX14A6G is written by a shareholder.
 
 ## Build order
 

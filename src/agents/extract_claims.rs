@@ -1,14 +1,14 @@
 //! Single model call: read one document's passages and list what it asserts, for code to check.
 
 use domain::claims::{
-    COMPANY_SUBJECT, ClaimType, MAX_CLAIMS, NEW_METRIC, OTHER_SUBJECT, RawReading, Scale, Stance,
+    COMPANY_SUBJECT, ClaimType, NEW_METRIC, OTHER_SUBJECT, RawReading, Scale, Stance,
 };
 use serde_json::{Value, json};
 
 use super::openai::{Call, OpenAi, Request, Schema};
 
 pub const TASK: &str = "extract_claims";
-const MAX_OUTPUT_TOKENS: u32 = 24_000;
+const MAX_OUTPUT_TOKENS: u32 = 48_000;
 
 const INSTRUCTIONS: &str = "\
 You read one document for an equity analyst who follows one company through a few open \
@@ -18,8 +18,8 @@ leadership, strategy, regulation or lawsuits with financial consequences, and an
 estimates. Leave out incidental detail (the technical steps of an exploit, the timeline of an \
 outage, advice to readers, background everyone knows) unless it bears on a question; keep what \
 shows lasting effect, scale or cost. Skip boilerplate, navigation, ads and disclaimers. A \
-document that says nothing of this gets an empty list. At most 25 claims; prefer those that \
-bear on the questions, then the most material.
+document that says nothing of this gets an empty list. At most max_claims claims (given in \
+the input); prefer those that bear on the questions, then the most material.
 
 For each claim:
 - statement: one self-contained English sentence saying what is claimed, with who, what and \
@@ -88,6 +88,7 @@ pub struct Input<'a> {
     pub questions: &'a [(i64, String)],
     pub topics: &'a [Label<'a>],
     pub metrics: &'a [Label<'a>],
+    pub max_claims: usize,
     pub document: Document<'a>,
 }
 
@@ -224,6 +225,7 @@ pub fn user_message(input: &Input<'_>) -> String {
         "open_questions": questions,
         "topics": topics,
         "metrics": metrics,
+        "max_claims": input.max_claims,
         "document": {
             "kind": d.kind,
             "site": d.site,
@@ -250,8 +252,6 @@ pub async fn run(client: &OpenAi, model: &str, input: &Input<'_>) -> Call<RawRea
     client.structured(&request(model, input, &schema)).await
 }
 
-const _: () = assert!(MAX_CLAIMS == 25, "the instructions say 25");
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,6 +265,7 @@ mod tests {
             questions: &[],
             topics,
             metrics: &[],
+            max_claims: 25,
             document: Document {
                 kind: "article",
                 site: Some("example.com"),

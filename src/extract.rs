@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use domain::claims::{Label, Offered, RawReading, verify};
+use domain::claims::{Label, Offered, RawReading, max_claims, verify};
 use domain::entity::Relation;
 use domain::passages::{Doc, Method, Selection, select};
-use domain::relevance::{Followed, Lane, StoryScore, share};
+use domain::relevance::{Followed, Lane, PRIMARY_SITES, StoryScore, share};
 use futures::StreamExt;
 
 use crate::agents::extract_claims::{self, Document, Entity, Input, TASK};
@@ -59,7 +59,7 @@ pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>>
         .map(|doc| {
             let kind = match doc.kind.as_str() {
                 "post" => Doc::Post,
-                "filing" => Doc::Filing {
+                "filing" | "annual_report" | "proxy_statement" => Doc::Filing {
                     form: doc.filing_form.as_deref().unwrap_or_default(),
                     own: doc.own,
                     filer: doc.filer.as_deref(),
@@ -67,7 +67,12 @@ pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>>
                 _ => Doc::Article,
             };
             let selection = select(kind, &doc.text, &names);
-            let rank = doc.story.and_then(|s| ranks.get(&s).copied().flatten());
+            // Reports stored at company setup have no lead or story; they rank as own reports.
+            let rank = match doc.story {
+                Some(s) => ranks.get(&s).copied().flatten(),
+                None if doc.own => Some((Lane::General, PRIMARY_SITES as f64)),
+                None => None,
+            };
             Prepared {
                 doc,
                 selection,
@@ -78,13 +83,14 @@ pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>>
 }
 
 /// Up to `limit` readable documents no main run has read yet: those of stories worth reading
-/// first, shared out across lanes like fetching, then the rest oldest first.
+/// first, shared out across lanes like fetching, newest first on ties, then the rest.
 pub fn unread(docs: Vec<Prepared>, limit: usize) -> Vec<Prepared> {
     let mut docs: Vec<Option<Prepared>> = docs
         .into_iter()
         .filter(|p| p.readable() && !p.doc.extracted)
         .map(Some)
         .collect();
+    docs.sort_by_key(|p| std::cmp::Reverse(p.as_ref().and_then(|p| p.doc.published_at)));
     let items: Vec<(usize, Lane, f64)> = docs
         .iter()
         .enumerate()
@@ -208,6 +214,7 @@ pub async fn extract(
             questions,
             topics: &topic_in,
             metrics: &metric_in,
+            max_claims: max_claims(text.len()),
             document: Document {
                 kind: &p.doc.kind,
                 site: p.doc.site.as_deref(),
@@ -266,6 +273,7 @@ pub async fn extract(
                     questions: &question_ids,
                     topics: &topics,
                     metrics: &metrics,
+                    max_claims: max_claims(text.len()),
                 },
             )
         });

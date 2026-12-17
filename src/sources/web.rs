@@ -16,6 +16,8 @@ use super::ten_k::html_to_text;
 pub const ROBOTS_AGENT: &str = "dragonfly";
 const HOST_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_BODY_BYTES: usize = 3_000_000;
+/// Filings with inline XBRL run far larger than articles: a 10-Q is about 5 MB.
+const MAX_FILING_BODY_BYTES: usize = 40_000_000;
 const ROBOTS_TIMEOUT: Duration = Duration::from_secs(10);
 /// The SEC rejects requests without a contact; nobody else gets it.
 const CONTACT_HOST: &str = "sec.gov";
@@ -96,7 +98,7 @@ impl Web {
         if let Some(host) = url.host_str() {
             self.pacer(host).await.wait().await;
         }
-        self.get_raw(url.as_str(), Duration::from_secs(30)).await
+        self.get_raw(url.as_str(), Duration::from_secs(60)).await
     }
 
     async fn get_raw(&self, url: &str, timeout: Duration) -> Fetched {
@@ -104,10 +106,12 @@ impl Web {
             .ok()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
             .unwrap_or_default();
-        let http = if host == CONTACT_HOST || host.ends_with(&format!(".{CONTACT_HOST}")) {
-            &self.contact
+        let sec = host == CONTACT_HOST || host.ends_with(&format!(".{CONTACT_HOST}"));
+        let http = if sec { &self.contact } else { &self.open };
+        let max = if sec {
+            MAX_FILING_BODY_BYTES
         } else {
-            &self.open
+            MAX_BODY_BYTES
         };
         let request = http.get(url).timeout(timeout).header(
             reqwest::header::ACCEPT,
@@ -132,10 +136,7 @@ impl Web {
                 .map(str::to_string),
             ..Default::default()
         };
-        if resp
-            .content_length()
-            .is_some_and(|n| n as usize > MAX_BODY_BYTES)
-        {
+        if resp.content_length().is_some_and(|n| n as usize > max) {
             out.error = Some("body too large".into());
             return out;
         }
@@ -148,8 +149,8 @@ impl Web {
                 } else {
                     body
                 };
-                out.body = if body.len() > MAX_BODY_BYTES {
-                    body[..body.floor_char_boundary(MAX_BODY_BYTES)].to_string()
+                out.body = if body.len() > max {
+                    body[..body.floor_char_boundary(max)].to_string()
                 } else {
                     body
                 }

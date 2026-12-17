@@ -81,7 +81,9 @@ impl Edgar {
         Ok(match_name(list, name).cloned())
     }
 
-    /// The registrant's own filings, newest first, as leads with `filing` set.
+    /// The registrant's own filings since a date, newest first, as leads with `filing` set; plus,
+    /// whatever their date, its current periodic reports and recent earnings releases (see
+    /// `primary_reports`), so a company always has its own figures to read.
     pub async fn filings(
         &self,
         cik: u64,
@@ -90,13 +92,64 @@ impl Edgar {
     ) -> Result<Vec<Lead>> {
         let url = format!("{SUBMISSIONS_URL}/CIK{cik:010}.json");
         self.pacer.wait().await;
-        let body = self.http.record(self.http.get(&url), pages).await?;
-        parse_filings(body, cik, since)
+        let body = self
+            .http
+            .record(self.http.get(&url), pages)
+            .await?
+            .to_string();
+        let filed = parse_submissions(&body, cik)?;
+        let mut leads: Vec<Lead> = filed
+            .iter()
+            .filter(|f| since.is_none_or(|s| f.lead.filing.as_ref().is_some_and(|r| r.filed >= s)))
+            .map(|f| f.lead.clone())
+            .collect();
+        for f in primary_reports(&filed) {
+            if f.earnings() {
+                leads.extend(self.exhibits(&f.lead, pages).await?);
+            }
+            leads.push(f.lead.clone());
+        }
+        let mut seen = std::collections::HashSet::new();
+        leads.retain(|l| seen.insert(l.url.clone()));
+        leads.sort_by_key(|l| std::cmp::Reverse(l.published_at));
+        Ok(leads)
+    }
+
+    /// A filing's press-release exhibits (EX-99), as leads of their own.
+    async fn exhibits(&self, filing: &Lead, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
+        let Some(r) = &filing.filing else {
+            return Ok(vec![]);
+        };
+        let folder = format!("{ARCHIVES_URL}/{}/{}", r.cik, r.accession.replace('-', ""));
+        let index = format!("{folder}/index.json");
+        self.pacer.wait().await;
+        let body = self.http.record(self.http.get(&index), pages).await?;
+        let mut out = Vec::new();
+        for (name, form) in exhibit_names(body).map_err(|e| SourceError::parse(&index, e))? {
+            let url = Url::parse(&format!("{folder}/{name}"))
+                .map_err(|e| SourceError::parse(&index, e))?;
+            let mut lead = Lead::new(EntryPoint::EdgarSubmissions, url);
+            lead.title = Some(format!(
+                "{form}: press release with {} filed {}",
+                r.form, r.filed
+            ));
+            lead.publisher = filing.publisher.clone();
+            lead.published_at = filing.published_at;
+            lead.filing = Some(FilingRef { form, ..r.clone() });
+            out.push(lead);
+        }
+        Ok(out)
     }
 
     /// Newest original 10-K (not 10-K/A) in the registrant's recent filings.
     pub async fn latest_annual_report(&self, cik: u64) -> Result<Option<AnnualReport>> {
-        let leads = self.filings(cik, None, &mut Vec::new()).await?;
+        let url = format!("{SUBMISSIONS_URL}/CIK{cik:010}.json");
+        self.pacer.wait().await;
+        let body = self.http.text(self.http.get(&url)).await?;
+        let leads = parse_submissions(&body, cik)?
+            .into_iter()
+            .map(|f| f.lead)
+            .collect();
         Ok(newest_annual_report(leads))
     }
 
@@ -216,9 +269,128 @@ struct Recent {
     form: Vec<String>,
     primary_document: Vec<String>,
     primary_doc_description: Vec<String>,
+    /// 8-K item numbers, comma separated ("2.02,9.01").
+    #[serde(default)]
+    items: Vec<String>,
 }
 
-pub fn parse_filings(body: &str, cik: u64, since: Option<NaiveDate>) -> Result<Vec<Lead>> {
+/// One filing from the submissions list, with its 8-K items.
+#[derive(Debug, Clone)]
+pub struct Filed {
+    pub lead: Lead,
+    pub items: String,
+}
+
+impl Filed {
+    fn form(&self) -> &str {
+        self.lead.filing.as_ref().map_or("", |f| f.form.as_str())
+    }
+
+    fn filed(&self) -> Option<NaiveDate> {
+        self.lead.filing.as_ref().map(|f| f.filed)
+    }
+
+    /// An 8-K announcing results (item 2.02).
+    pub fn earnings(&self) -> bool {
+        self.form() == "8-K" && self.items.split(',').any(|i| i.trim() == "2.02")
+    }
+}
+
+/// Earnings releases kept, newest first, and how far back they may go.
+const EARNINGS_RELEASES: usize = 4;
+const EARNINGS_DAYS: i64 = 400;
+/// 10-Qs kept after the newest 10-K.
+const QUARTERLY_REPORTS: usize = 3;
+
+/// The filings that state the company's own figures and plans, whatever their date: the newest
+/// 10-K, the 10-Qs filed since (at most 3), the newest proxy statement, and the earnings 8-Ks of
+/// the last 400 days (at most 4). Amendments are left out.
+pub fn primary_reports(filed: &[Filed]) -> Vec<&Filed> {
+    let newest = |form: &str| {
+        filed
+            .iter()
+            .filter(|f| f.form() == form)
+            .max_by_key(|f| f.filed())
+    };
+    let annual = newest("10-K");
+    let since_annual = annual.and_then(Filed::filed);
+    let mut quarterly: Vec<&Filed> = filed
+        .iter()
+        .filter(|f| f.form() == "10-Q" && since_annual.is_none_or(|a| f.filed() > Some(a)))
+        .collect();
+    quarterly.sort_by_key(|f| std::cmp::Reverse(f.filed()));
+    quarterly.truncate(QUARTERLY_REPORTS);
+    let latest = filed.iter().filter_map(Filed::filed).max();
+    let mut earnings: Vec<&Filed> = filed
+        .iter()
+        .filter(|f| f.earnings())
+        .filter(|f| match (latest, f.filed()) {
+            (Some(l), Some(d)) => (l - d).num_days() <= EARNINGS_DAYS,
+            _ => false,
+        })
+        .collect();
+    earnings.sort_by_key(|f| std::cmp::Reverse(f.filed()));
+    earnings.truncate(EARNINGS_RELEASES);
+    annual
+        .into_iter()
+        .chain(quarterly)
+        .chain(newest("DEF 14A"))
+        .chain(earnings)
+        .collect()
+}
+
+/// Press-release exhibits in a filing folder's `index.json`, with the form they get: files
+/// named like `msft-ex99_1.htm` become EX-99.1.
+pub fn exhibit_names(index_json: &str) -> std::result::Result<Vec<(String, String)>, String> {
+    let v: serde_json::Value = serde_json::from_str(index_json).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for item in v
+        .pointer("/directory/item")
+        .and_then(|i| i.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let Some(name) = item.get("name").and_then(|n| n.as_str()) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".htm") || lower.ends_with(".html")) {
+            continue;
+        }
+        let Some(at) = lower.find("ex99").or_else(|| lower.find("ex-99")) else {
+            continue;
+        };
+        let rest = lower[at..]
+            .trim_start_matches("ex-99")
+            .trim_start_matches("ex99");
+        let n: String = rest
+            .trim_start_matches(['_', '-', '.'])
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let form = if n.is_empty() {
+            "EX-99".to_string()
+        } else {
+            format!("EX-99.{n}")
+        };
+        out.push((name.to_string(), form));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+fn parse_filings(body: &str, cik: u64, since: Option<NaiveDate>) -> Result<Vec<Lead>> {
+    let mut leads: Vec<Lead> = parse_submissions(body, cik)?
+        .into_iter()
+        .map(|f| f.lead)
+        .filter(|l| since.is_none_or(|s| l.filing.as_ref().is_some_and(|f| f.filed >= s)))
+        .collect();
+    leads.sort_by_key(|l| std::cmp::Reverse(l.published_at));
+    Ok(leads)
+}
+
+/// Every filing in the submissions list, in its order.
+pub fn parse_submissions(body: &str, cik: u64) -> Result<Vec<Filed>> {
     let err = |e: &dyn ToString| {
         SourceError::parse(
             format!("{SUBMISSIONS_URL}/CIK{cik:010}.json"),
@@ -241,9 +413,6 @@ pub fn parse_filings(body: &str, cik: u64, since: Option<NaiveDate>) -> Result<V
             continue;
         }
         let filed = NaiveDate::parse_from_str(filed, "%Y-%m-%d").map_err(|e| err(&e))?;
-        if since.is_some_and(|s| filed < s) {
-            continue;
-        }
         let period = r
             .report_date
             .get(i)
@@ -269,9 +438,11 @@ pub fn parse_filings(body: &str, cik: u64, since: Option<NaiveDate>) -> Result<V
             filed,
             period,
         });
-        leads.push(lead);
+        leads.push(Filed {
+            lead,
+            items: r.items.get(i).cloned().unwrap_or_default(),
+        });
     }
-    leads.sort_by_key(|l| std::cmp::Reverse(l.published_at));
     Ok(leads)
 }
 
@@ -426,6 +597,69 @@ mod tests {
                 .await
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    fn filed(form: &str, date: &str, items: &str) -> Filed {
+        let url = Url::parse(&format!("https://www.sec.gov/{form}-{date}.htm")).unwrap();
+        let mut lead = Lead::new(EntryPoint::EdgarSubmissions, url);
+        lead.filing = Some(FilingRef {
+            cik: 1,
+            filer: "F".into(),
+            accession: format!("a-{date}"),
+            form: form.into(),
+            filed: NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap(),
+            period: None,
+        });
+        Filed {
+            lead,
+            items: items.into(),
+        }
+    }
+
+    #[test]
+    fn primary_reports_are_the_current_ones() {
+        let all = vec![
+            filed("8-K", "2026-12-09", "5.07"),
+            filed("10-Q", "2026-10-28", ""),
+            filed("8-K", "2026-10-28", "2.02,9.01"),
+            filed("DEF 14A", "2026-10-21", ""),
+            filed("10-K", "2026-07-29", ""),
+            filed("8-K", "2026-07-29", "2.02,9.01"),
+            filed("10-Q", "2026-04-29", ""),
+            filed("8-K", "2026-04-29", "2.02,9.01"),
+            filed("8-K", "2025-07-30", "2.02,9.01"),
+            filed("DEF 14A", "2025-10-20", ""),
+        ];
+        let got: Vec<String> = primary_reports(&all)
+            .iter()
+            .map(|f| format!("{} {}", f.form(), f.filed().unwrap()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "10-K 2026-07-29",
+                "10-Q 2026-10-28",
+                "DEF 14A 2026-10-21",
+                "8-K 2026-10-28",
+                "8-K 2026-07-29",
+                "8-K 2026-04-29"
+            ]
+        );
+    }
+
+    #[test]
+    fn exhibits_by_file_name() {
+        let index = r#"{"directory":{"item":[{"name":"msft-20261028.htm"},{"name":"msft-ex99_1.htm"},
+            {"name":"ex-99.htm"},{"name":"d1ex992.htm"},{"name":"R1.htm"},{"name":"ex99_1.xml"}]}}"#;
+        let got = exhibit_names(index).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                ("msft-ex99_1.htm".to_string(), "EX-99.1".to_string()),
+                ("ex-99.htm".to_string(), "EX-99".to_string()),
+                ("d1ex992.htm".to_string(), "EX-99.2".to_string()),
+            ]
         );
     }
 }

@@ -9,7 +9,14 @@ use serde::Deserialize;
 use crate::filing_profile::normalize;
 
 pub const RULE_VERSION: &str = "claims/1";
-pub const MAX_CLAIMS: usize = 25;
+/// Claims kept from one reading: 25, or one per 2,500 characters read for long filings, at most 60.
+pub const MIN_CLAIMS: usize = 25;
+pub const MAX_CLAIMS: usize = 60;
+const CHARS_PER_CLAIM: usize = 2_500;
+
+pub fn max_claims(passage_chars: usize) -> usize {
+    (passage_chars / CHARS_PER_CLAIM).clamp(MIN_CLAIMS, MAX_CLAIMS)
+}
 /// A proposal becomes a label once claims from this many sources use it.
 pub const MIN_SOURCES: i64 = 2;
 /// `subject_id` for a claim about something other than the company or an offered entity.
@@ -204,6 +211,8 @@ pub struct Offered<'a> {
     pub questions: &'a HashSet<i64>,
     pub topics: &'a [Label],
     pub metrics: &'a [Label],
+    /// Claims past this many are dropped; see `max_claims`.
+    pub max_claims: usize,
 }
 
 #[derive(Debug, Default)]
@@ -213,7 +222,7 @@ pub struct Verified {
     pub claims: Vec<Checked>,
     /// Claims whose type, stance or scale is not one of ours; a strict schema prevents these.
     pub malformed: usize,
-    /// Claims past MAX_CLAIMS.
+    /// Claims past the reading's cap.
     pub dropped: usize,
     /// Figures left off a kept claim because their new metric had no usable name.
     pub figures_dropped: usize,
@@ -225,11 +234,11 @@ pub fn verify(raw: &RawReading, text: &str, offered: &Offered<'_>) -> Verified {
     let mut out = Verified {
         summary: clip(&raw.summary, MAX_STATEMENT_CHARS),
         relevance: relevance(&raw.relevance, offered),
-        dropped: raw.claims.len().saturating_sub(MAX_CLAIMS),
+        dropped: raw.claims.len().saturating_sub(offered.max_claims),
         ..Verified::default()
     };
     let mut seen: HashSet<String> = HashSet::new();
-    for item in raw.claims.iter().take(MAX_CLAIMS) {
+    for item in raw.claims.iter().take(offered.max_claims) {
         let Some((claim, figure_dropped)) = build(item, offered) else {
             out.malformed += 1;
             continue;
@@ -538,6 +547,13 @@ fn has_scale(quote: &str, scale: Scale) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn long_filings_may_give_more_claims() {
+        assert_eq!(super::max_claims(8_000), 25);
+        assert_eq!(super::max_claims(132_843), 53);
+        assert_eq!(super::max_claims(400_000), 60);
+    }
+
     use super::*;
 
     const TEXT: &str = "Microsoft said Azure revenue grew 39% in the quarter.\n\
@@ -556,6 +572,7 @@ mod tests {
             questions: q,
             topics: t,
             metrics: m,
+            max_claims: MIN_CLAIMS,
         }
     }
 

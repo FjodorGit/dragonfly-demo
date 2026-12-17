@@ -94,18 +94,11 @@ pub fn check(v: &RawVerdict, question: i64, shown: &HashMap<i64, Citable>) -> Ve
             .filter_map(|id| shown.get(id))
             .flat_map(|c| c.numbers.iter().copied())
             .collect();
-        let unsupported: BTreeSet<String> = figures(&p.text)
-            .into_iter()
-            .filter(|f| !stated.iter().any(|s| same(*s, *f)))
-            .map(|f| f.to_string())
-            .collect();
+        let unsupported = unsupported(&p.text, &stated);
         if !unsupported.is_empty() {
             out.push(Problem {
                 at,
-                reason: format!(
-                    "figures no cited claim states: {}",
-                    unsupported.into_iter().collect::<Vec<_>>().join(", ")
-                ),
+                reason: format!("figures no cited claim states: {}", unsupported.join(", ")),
             });
         }
     };
@@ -156,17 +149,66 @@ pub fn without_problems(v: &RawVerdict, problems: &[Problem]) -> Option<RawVerdi
     })
 }
 
+/// Figures in the text that none of the stated numbers match.
+pub fn unsupported(text: &str, stated: &[f64]) -> Vec<String> {
+    figures(text)
+        .into_iter()
+        .filter(|f| !stated.iter().any(|s| same(*s, *f)))
+        .map(|f| f.to_string())
+        .collect()
+}
+
 /// Figures in a point that must come from a claim: every number but single digits and years,
-/// which are counts, ordinals ("two analysts", "Q3") and dates more often than data.
+/// which are counts, ordinals ("two analysts", "Q3") and dates more often than data, and form
+/// names ("10-Q", "8-K", "S-1").
 fn figures(text: &str) -> Vec<f64> {
     let whole = |v: f64, lo: f64, hi: f64| v.fract() == 0.0 && v >= lo && v <= hi;
-    let mut out: Vec<f64> = numbers(text)
+    let mut out: Vec<f64> = numbers(&without_form_names(text))
         .into_iter()
         .filter(|v| *v >= 0.0 && !whole(*v, 0.0, 9.0) && !whole(*v, 1990.0, 2100.0))
         .collect();
     out.sort_by(f64::total_cmp);
     out.dedup();
     out
+}
+
+/// The text with SEC form names blanked: digits joined by a hyphen to a capital letter
+/// ("10-Q", "8-K", "20-F"), or a capital joined to digits ("S-1", "DEF 14A" stays a figure).
+fn without_form_names(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = chars.clone();
+    let boundary = |i: Option<usize>| {
+        i.and_then(|i| chars.get(i))
+            .is_none_or(|c| !c.is_alphanumeric())
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '-' && i > 0 && i + 1 < chars.len() {
+            let (mut a, mut b) = (i, i + 1);
+            let left_digits = chars[i - 1].is_ascii_digit();
+            let right_upper = chars[i + 1].is_ascii_uppercase();
+            let left_upper = chars[i - 1].is_ascii_uppercase();
+            let right_digits = chars[i + 1].is_ascii_digit();
+            if (left_digits && right_upper) || (left_upper && right_digits) {
+                while a > 0 && chars[a - 1].is_ascii_alphanumeric() {
+                    a -= 1;
+                }
+                while b < chars.len() && chars[b].is_ascii_alphanumeric() {
+                    b += 1;
+                }
+                let short = b - a <= 6;
+                if short && boundary(a.checked_sub(1)) && boundary(Some(b)) {
+                    for c in &mut out[a..b] {
+                        *c = ' ';
+                    }
+                }
+                i = b;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.into_iter().collect()
 }
 
 fn same(a: f64, b: f64) -> bool {
@@ -279,6 +321,13 @@ mod tests {
         assert!(without_problems(&v, &check(&v, 2, &shown())).is_none());
         let v = verdict(vec![]);
         assert!(without_problems(&v, &check(&v, 3, &shown())).is_none());
+    }
+
+    #[test]
+    fn form_names_are_not_figures() {
+        assert!(figures("Microsoft's 10-Q and 8-K, its 20-F and an S-1/A").is_empty());
+        assert_eq!(figures("revenue of $10-12 billion"), vec![10.0, 12.0]);
+        assert_eq!(figures("up 48% in Q1"), vec![48.0]);
     }
 
     #[test]

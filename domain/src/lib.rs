@@ -5,6 +5,7 @@ pub mod claims;
 pub mod entity;
 pub mod fetch;
 pub mod filing_profile;
+pub mod headline;
 pub mod lead;
 pub mod passages;
 pub mod people;

@@ -33,6 +33,31 @@ pub struct Summary {
     pub need_resolving: usize,
 }
 
+/// Fetches the company's cut-off 10-Ks and 10-Qs again and extends their text; returns how
+/// many were completed.
+pub async fn complete_filings(store: &Store, web: &Web, company: CompanyId) -> Result<usize> {
+    let mut done = 0;
+    for (id, url) in store.truncated_filings(company).await? {
+        let Ok(u) = Url::parse(&url) else { continue };
+        let fetched = web.fetch(&u).await;
+        if fetched.status != Some(200) {
+            tracing::warn!(document = id, status = ?fetched.status, "filing not refetched");
+            continue;
+        }
+        let text = tokio::task::spawn_blocking(move || filing_text(&fetched.body).text).await?;
+        if store.extend_document(id, &text).await? {
+            done += 1;
+        } else {
+            tracing::warn!(
+                document = id,
+                chars = text.len(),
+                "refetched filing does not extend the stored text"
+            );
+        }
+    }
+    Ok(done)
+}
+
 pub async fn fetch(
     store: &Store,
     web: &Web,

@@ -223,4 +223,38 @@ impl Store {
             })
             .collect())
     }
+
+    /// The company's own 10-Ks and 10-Qs whose text lacks the signature page that ends every
+    /// complete one: an earlier fetch was cut off.
+    pub async fn truncated_filings(&self, company: CompanyId) -> sqlx::Result<Vec<(i64, String)>> {
+        let rows = sqlx::query!(
+            r#"select d.id, d.url from document d
+               join lead l on l.id = d.lead_id
+               join company co on co.id = d.company_id
+               where d.company_id = $1 and l.filing_cik = co.cik
+                 and d.filing_form in ('10-K', '10-Q')
+                 and right(d.text, 20000) !~* 'signatures?'
+               order by d.id"#,
+            company
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| (r.id, r.url)).collect())
+    }
+
+    /// Replaces a cut-off document's text with a complete one, only if the new text begins with
+    /// the old (all but its last 500 characters, where the cut fell), so every quote checked
+    /// against the old text still holds. Returns whether it was extended.
+    pub async fn extend_document(&self, id: i64, text: &str) -> sqlx::Result<bool> {
+        let done = sqlx::query!(
+            r#"update document set text = $2, content_hash = encode(sha256(convert_to($2, 'UTF8')), 'hex')
+               where id = $1 and length($2) > length(text)
+                 and left($2, greatest(length(text) - 500, 0)) = left(text, greatest(length(text) - 500, 0))"#,
+            id,
+            text,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
 }

@@ -17,12 +17,13 @@ impl Store {
     /// Documents fetched from the company's leads, oldest first.
     pub async fn lead_documents(&self, company: CompanyId) -> sqlx::Result<Vec<LeadDocument>> {
         let rows = sqlx::query!(
-            r#"select d.id, d.kind, d.filing_form, d.title, d.text, l.filing_filer,
-                      coalesce(l.filing_cik = c.cik, false) as "own!"
+            r#"select d.id, d.kind, d.filing_form, d.title, d.text, l.filing_filer as "filing_filer?",
+                      coalesce(l.filing_cik = c.cik, d.kind in ('annual_report', 'proxy_statement')) as "own!"
              from document d
-             join lead l on l.id = d.lead_id
+             left join lead l on l.id = d.lead_id
              join company c on c.id = d.company_id
-             where d.company_id = $1 and d.kind in ('article', 'post', 'filing')
+             where d.company_id = $1
+               and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement')
              order by d.published_at nulls last, d.id"#,
             company,
         )

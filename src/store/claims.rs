@@ -168,17 +168,24 @@ impl Store {
                  from lead_story ls join story s on s.id = ls.story_id
                  where s.company_id = $1
                  order by ls.lead_id, ls.id desc)
-             select d.id, d.kind, d.filing_form, l.filing_filer as filer, l.site, d.title, d.text,
-                    d.published_at,
-                    coalesce(l.filing_cik = co.cik, false) as "own!",
+             select d.id, d.kind, d.filing_form, l.filing_filer as "filer?",
+                    coalesce(l.site, substring(d.url from '://(?:www\.)?([^/:]+)')) as site,
+                    d.title, d.text, d.published_at,
+                    coalesce(l.filing_cik = co.cik, d.kind in ('annual_report', 'proxy_statement')) as "own!",
                     cur.story_id as "story?",
                     exists (select 1 from extraction e join extraction_run r on r.id = e.run_id
                             where e.document_id = d.id and r.purpose = 'main' and e.error is null) as "extracted!"
              from document d
-             join lead l on l.id = d.lead_id
+             left join lead l on l.id = d.lead_id
              join company co on co.id = d.company_id
              left join current cur on cur.lead_id = d.lead_id
-             where d.company_id = $1 and d.kind in ('article', 'post', 'filing')
+             where d.company_id = $1
+               and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement')
+               -- One filing stored twice (at setup and by fetching) is read once.
+               and not exists (select 1 from document o
+                               where o.company_id = d.company_id and o.id < d.id
+                                 and o.filing_accession = d.filing_accession
+                                 and o.filing_form = d.filing_form)
              order by d.published_at nulls last, d.id"#,
             company,
         )
