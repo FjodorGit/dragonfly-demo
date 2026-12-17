@@ -1,11 +1,18 @@
-import { createEffect, createMemo, Errored, For, Loading, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 
-import { Accordion } from "~/components/ui/accordion"
-import { count, date, figure, getCompanies, getPrimer, type Primer } from "~/primer"
-import { QuestionRow } from "~/question"
-import { Sources } from "~/sources"
+import { Front } from "~/front"
+import { count, date, getCompanies, getPrimer, type Primer } from "~/primer"
+import { QuestionPage } from "~/question"
+import { QuoteSlip } from "~/sources"
 
 const asked = decodeURIComponent(location.pathname.slice(1))
+
+/** The id of the question whose page is open; empty on the front page. */
+const [page, setPage] = createSignal(location.hash.slice(1))
+addEventListener("hashchange", () => {
+  setPage(location.hash.slice(1))
+  scrollTo(0, 0)
+})
 
 export function App() {
   return (
@@ -75,50 +82,62 @@ function Page() {
 
 function PrimerView(props: { primer: Primer }) {
   const reading = () => props.primer.reading
+  const questions = () => props.primer.questions
+  const at = () => questions().findIndex(q => String(q.id) === page())
   return (
     <>
-      <header class="pt-6">
-        <h1 class="headline border-t-4 border-foreground pt-2 pb-1 text-5xl">{props.primer.name}</h1>
-        <p class="listing flex flex-wrap justify-between gap-x-6 border-y border-foreground py-1">
-          <span>{reading().newest ? `Read to ${date(reading().newest!)}` : "Nothing read yet"}</span>
-          <span>{count(reading().documents, "document")}</span>
-          <span>{count(reading().sites, "site")}</span>
-          <span>{count(reading().claims, "claim")}</span>
-        </p>
-      </header>
-      <div class="grid gap-y-5 pt-5 lg:grid-cols-12">
-        <Show when={props.primer.figures.length}>
-          <Figures primer={props.primer} />
+      <Show
+        when={at() >= 0}
+        fallback={
+          <>
+            <header class="pt-6">
+              <h1 class="headline border-t-4 border-foreground pt-2 pb-1 text-5xl">
+                {props.primer.name}
+              </h1>
+              <p class="listing flex flex-wrap justify-between gap-x-6 border-y border-foreground py-1">
+                <span>
+                  {reading().newest ? `Read to ${date(reading().newest!)}` : "Nothing read yet"}
+                </span>
+                <span>{count(reading().documents, "document")}</span>
+                <span>{count(reading().sites, "site")}</span>
+                <span>{count(reading().claims, "claim")}</span>
+              </p>
+            </header>
+            <Front primer={props.primer} />
+          </>
+        }
+      >
+        <nav
+          aria-label="Questions"
+          class="listing mt-6 flex items-baseline justify-between gap-x-6 border-t-4 border-b border-foreground py-1.5"
+        >
+          <a href="#" class="headline text-xl leading-none hover:underline hover:underline-offset-3">
+            {props.primer.name}
+          </a>
+          <span class="flex gap-x-5">
+            <Turn to={questions()[at() - 1]?.id}>Previous</Turn>
+            <span class="text-muted-foreground">
+              Question {at() + 1} of {questions().length}
+            </span>
+            <Turn to={questions()[at() + 1]?.id}>Next</Turn>
+          </span>
+        </nav>
+        <Show when={questions()[at()]} keyed>
+          {question => <QuestionPage question={question} ledger={props.primer} />}
         </Show>
-        <section aria-label="Open questions" class={props.primer.figures.length ? "max-lg:border-t max-lg:border-foreground max-lg:pt-5 lg:col-span-9 lg:border-l lg:pl-6" : "lg:col-span-12"}>
-          <Accordion multiple render={part => <ul {...part} />}>
-            <For each={props.primer.questions}>
-              {question => <QuestionRow question={question} ledger={props.primer} />}
-            </For>
-          </Accordion>
-        </section>
-      </div>
+      </Show>
+      <QuoteSlip />
     </>
   )
 }
 
-function Figures(props: { primer: Primer }) {
-  const claim = (id: number) => props.primer.claims[id]
+function Turn(props: { to: number | undefined; children: any }) {
   return (
-    <section aria-label="Figures" class="lg:col-span-3 lg:pr-6">
-      <ul class="grid gap-x-6 sm:grid-cols-3 lg:grid-cols-1">
-        <For each={props.primer.figures.filter(f => claim(f.claim_id))}>
-          {f => (
-            <li class="py-3 first:pt-0 sm:max-lg:pt-0 max-sm:not-first:border-t lg:not-first:border-t">
-              <p class="headline text-2xl leading-tight tabular-nums">{figure(claim(f.claim_id))}</p>
-              <p class="text-sm leading-snug text-pretty">{f.caption}</p>
-              <p class="mt-1.5 text-sm leading-snug text-pretty text-muted-foreground">{f.why}</p>
-              <Sources ids={[f.claim_id]} ledger={props.primer} />
-            </li>
-          )}
-        </For>
-      </ul>
-    </section>
+    <Show when={props.to} fallback={<span class="text-border">{props.children}</span>}>
+      <a href={`#${props.to}`} class="font-semibold hover:underline hover:underline-offset-3">
+        {props.children}
+      </a>
+    </Show>
   )
 }
 

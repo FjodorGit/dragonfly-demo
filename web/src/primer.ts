@@ -76,6 +76,11 @@ const day = new Intl.DateTimeFormat("en-GB", {
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${number.format(n)} ${n === 1 ? one : many}`
 
+export const amount = (q: Question) =>
+  q.facts.length
+    ? `${count(q.facts.length, "fact")} from ${count(q.sites, "site")}`
+    : "Nothing found yet"
+
 export const date = (iso: string) => day.format(new Date(iso))
 
 export function figure(c: Claim): string {

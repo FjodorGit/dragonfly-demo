@@ -650,7 +650,7 @@ Every miss is kept for the report.
 2. **Return visit:** what changed since last time, and why it matters.
 3. **Trail:** any number to its quote, source, and the decision to believe it.
 
-**Built:** the first screen and the trail from a point to its quote and source. `dragonfly serve` answers `GET /api/companies` and `GET /api/companies/{id, ticker or name}`, and serves `web/dist`; `/<ticker>` opens a company. `web` is Solid 2 with Solid UI (accordion, toggle group) on Deno:
+**Built:** the first screen and the trail from a point to its quote and source. `dragonfly serve` answers `GET /api/companies` and `GET /api/companies/{id, ticker or name}`, and serves `web/dist`; `/<ticker>` opens a company. `web` is Solid 2 on Deno:
 
 ```sh
 cd web && deno install && deno task build   # then: dragonfly serve, http://127.0.0.1:8080
@@ -659,7 +659,9 @@ deno task dev                               # live reload; passes /api to dragon
 
 It is set like a newspaper's stock pages: one grotesque (Archivo), condensed for the listings, hairline rules between columns. A triangle marks everything that opens in place, an arrow what leaves the page; yellow marks a source that is open. Sources are named by filing form, because a filing under the company's CIK need not be its own: a PX14A6G is written by a shareholder.
 
-A question is presented as one answer. How it was split is internal: the answers to its subquestions run on as passages under "In detail", and a subquestion left without an answer is named under "What we could not find". "The facts" then lists every fact that helps answer the question or is cited in the answer, those on the most sites first; a fact opens to the quotes it rests on. A fact on several sites carries one thin stroke per site: it shows how widely it was reported, not that it was confirmed.
+The front page shows the opening figures and every question with its answer in one sentence, on a grid of four columns. Each question has a page of its own (`/<ticker>#<question id>`), set in columns of equal length. Nothing pushes the page down: quotes lie over it on a slip next to what they support.
+
+A question is presented as one answer. How it was split is internal: the answers to its subquestions run on as passages under "In detail", and a subquestion left without an answer is named under "What we could not find". "The facts" lists every fact that helps answer the question or is cited in the answer, those on the most sites first. A fact on several sites carries one thin stroke per site: it shows how widely it was reported, not that it was confirmed.
 
 ## Build order
 

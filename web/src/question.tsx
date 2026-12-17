@@ -1,158 +1,92 @@
 import { createSignal, For, Show } from "solid-js"
 
-import { AccordionContent, AccordionItem, AccordionTrigger } from "~/components/ui/accordion"
 import { Opens, Repeated } from "~/marks"
-import {
-  type Answer,
-  byDocument,
-  count,
-  date,
-  type Fact,
-  lead,
-  type Ledger,
-  type Point,
-  type Question
-} from "~/primer"
-import { Quotes, Sources } from "~/sources"
+import { type Answer, amount, date, lead, type Ledger, type Point, type Question } from "~/primer"
+import { Quoted, Sources } from "~/sources"
 
-const ROW = "grid gap-x-6 gap-y-3 md:grid-cols-9"
-const HEADLINE = "headline text-xl leading-tight text-pretty"
-const FACTS_AT_FIRST = 10
+const COLUMNS = "gap-x-10 [column-rule:1px_solid_var(--border)] sm:columns-2 lg:columns-4"
+const FACTS_AT_FIRST = 40
 
-export function QuestionRow(props: { question: Question; ledger: Ledger }) {
+/** One question on a page of its own, its text set in columns of equal length. */
+export function QuestionPage(props: { question: Question; ledger: Ledger }) {
   return (
-    <Show
-      when={props.question.answer || props.question.facts.length}
-      fallback={
-        <li class={`${ROW} border-t py-4 first:border-t-0 first:pt-0`}>
-          <div class="md:col-span-4">
-            <h2 class={`${HEADLINE} pl-4 font-medium`}>{props.question.text}</h2>
-            <Origin question={props.question} />
-          </div>
-          <div class="md:col-span-5">
-            <Summary question={props.question} />
-          </div>
-        </li>
-      }
-    >
-      <AccordionItem
-        value={String(props.question.id)}
-        render={part => <li {...part} />}
-        class="group/item border-t not-last:border-b-0 first:border-t-0"
-      >
-        <div class={`${ROW} py-4 group-first/item:pt-0`}>
-          <div class="md:col-span-4">
-            <AccordionTrigger
-              class={`${HEADLINE} block cursor-pointer rounded-none border-0 p-0 pl-4 font-bold decoration-1 underline-offset-3 hover:underline focus-visible:ring-0 focus-visible:outline-2`}
-            >
-              <span class="absolute top-0 left-0">
-                <Opens />
-              </span>
-              {props.question.text}
-            </AccordionTrigger>
-            <Origin question={props.question} />
-          </div>
-          <div class="md:col-span-5">
-            <Summary question={props.question} />
-          </div>
+    <article>
+      <header class="grid gap-x-10 gap-y-4 pt-5 pb-6 lg:grid-cols-2">
+        <div>
+          <h1 class="headline text-3xl leading-[1.1] text-balance lg:text-4xl">{props.question.text}</h1>
+          <Show when={props.question.proposed}>
+            <p class="listing mt-2 text-muted-foreground">Question proposed by the system</p>
+          </Show>
         </div>
-        <AccordionContent class="h-auto pb-8">
-          <Show when={props.question.answer}>
-            {answer => <InFull answer={answer()} ledger={props.ledger} />}
-          </Show>
-          <Show when={props.question.facts.length}>
-            <Facts question={props.question} ledger={props.ledger} />
-          </Show>
-        </AccordionContent>
-      </AccordionItem>
-    </Show>
-  )
-}
-
-function Origin(props: { question: Question }) {
-  return (
-    <Show when={props.question.proposed}>
-      <p class="listing mt-1 pl-4 text-muted-foreground">Question proposed by the system</p>
-    </Show>
-  )
-}
-
-function Summary(props: { question: Question }) {
-  return (
-    <>
-      <Show
-        when={props.question.answer}
-        fallback={
-          <p class="text-sm leading-snug text-pretty text-muted-foreground">
-            No answer yet. {props.question.reason}
-          </p>
-        }
-      >
-        {answer => <p class="leading-snug text-pretty">{lead(answer().conclusion.text)[0]}</p>}
+        <Show
+          when={props.question.answer}
+          fallback={
+            <p class="leading-snug text-pretty text-muted-foreground">
+              No answer yet. {props.question.reason}
+            </p>
+          }
+        >
+          {answer => (
+            <div>
+              <p class="leading-snug text-pretty">{answer().conclusion.text}</p>
+              <Sources ids={answer().conclusion.claim_ids} ledger={props.ledger} />
+            </div>
+          )}
+        </Show>
+      </header>
+      <Show when={props.question.answer}>
+        {answer => <InFull answer={answer()} ledger={props.ledger} />}
       </Show>
-      <p class="listing mt-2 text-muted-foreground">
-        {props.question.facts.length ? amount(props.question) : "Nothing found yet"}
-      </p>
-    </>
+      <Show when={props.question.facts.length}>
+        <Facts question={props.question} ledger={props.ledger} />
+      </Show>
+    </article>
   )
 }
-
-const amount = (q: Question) => `${count(q.facts.length, "fact")} from ${count(q.sites, "site")}`
 
 function InFull(props: { answer: Answer; ledger: Ledger }) {
+  const missing = () => [
+    ...props.answer.unanswered.map(text => `No answer yet to: ${text}`),
+    ...props.answer.gaps
+  ]
   return (
-    <>
-      <div class={ROW}>
-        <div class="md:col-span-5 md:col-start-5">
-          <p class="text-sm leading-snug text-pretty">{lead(props.answer.conclusion.text)[1]}</p>
-          <Sources ids={props.answer.conclusion.claim_ids} ledger={props.ledger} />
-        </div>
-      </div>
-      <Show when={props.answer.passages.length}>
-        <Part name="In detail" note={`Answered ${date(props.answer.at)}`}>
-          <div class="space-y-7">
-            <For each={props.answer.passages}>
-              {points => <Passage points={points} ledger={props.ledger} />}
+    <Section name="In detail" note={`Answered ${date(props.answer.at)}`}>
+      <div class={`${COLUMNS} text-sm leading-snug [orphans:2] [widows:2]`}>
+        <For each={props.answer.passages}>
+          {points => (
+            <For each={points}>
+              {(point, i) => <Paragraph point={point} opens={i() === 0} ledger={props.ledger} />}
             </For>
-          </div>
-        </Part>
-      </Show>
-      <Part
-        name="What we could not find"
-        note={
-          props.answer.partial &&
-          "Some points were dropped because their sources did not bear them out."
-        }
-      >
-        <ul class="space-y-3 text-sm leading-snug text-muted-foreground">
-          <For each={props.answer.unanswered}>{text => <li>No answer yet to: {text}</li>}</For>
-          <For
-            each={props.answer.gaps}
-            fallback={!props.answer.unanswered.length && <li>No gaps were named.</li>}
-          >
+          )}
+        </For>
+        <h3 class="headline mb-1.5 break-after-avoid border-t border-foreground pt-1.5 text-base leading-tight">
+          What we could not find
+        </h3>
+        <ul class="space-y-2 text-muted-foreground">
+          <For each={missing()} fallback={<li>No gaps were named.</li>}>
             {gap => <li>{gap}</li>}
           </For>
         </ul>
-      </Part>
-    </>
+        <Show when={props.answer.partial}>
+          <p class="listing mt-2 text-muted-foreground">
+            Some points were dropped because their sources did not bear them out.
+          </p>
+        </Show>
+      </div>
+    </Section>
   )
 }
 
-function Passage(props: { points: Point[]; ledger: Ledger }) {
+/** The first of a passage opens in bold. */
+function Paragraph(props: { point: Point; opens: boolean; ledger: Ledger }) {
   return (
-    <div class="space-y-4">
-      <For each={props.points}>
-        {(point, i) => (
-          <div>
-            <p class="text-sm leading-snug text-pretty">
-              <Show when={i() === 0} fallback={point.text}>
-                <strong class="font-semibold">{lead(point.text)[0]}</strong> {lead(point.text)[1]}
-              </Show>
-            </p>
-            <Sources ids={point.claim_ids} ledger={props.ledger} />
-          </div>
-        )}
-      </For>
+    <div class="pb-4">
+      <p>
+        <Show when={props.opens} fallback={props.point.text}>
+          <strong class="font-semibold">{lead(props.point.text)[0]}</strong> {lead(props.point.text)[1]}
+        </Show>
+      </p>
+      <Sources ids={props.point.claim_ids} ledger={props.ledger} />
     </div>
   )
 }
@@ -162,71 +96,52 @@ function Facts(props: { question: Question; ledger: Ledger }) {
   const ids = () => (all() ? props.question.facts : props.question.facts.slice(0, FACTS_AT_FIRST))
   const repeated = () => props.question.facts.some(id => props.ledger.facts[id].sites > 1)
   return (
-    <Part
+    <Section
       name="The facts"
-      note={
-        <>
-          {amount(props.question)}
-          {repeated() && ", the most reported first. Each stroke after a fact is a site reporting it."}
-        </>
-      }
+      note={`${amount(props.question)}${
+        repeated() ? ", the most reported first. Each stroke is a site reporting it" : ""
+      }`}
     >
-      <ul>
+      <ul class={COLUMNS}>
         <For each={ids()}>
-          {id => <FactRow fact={props.ledger.facts[id]} ledger={props.ledger} />}
+          {id => (
+            <li class="break-inside-avoid border-b border-dotted">
+              <Quoted
+                ids={props.ledger.facts[id].claim_ids}
+                ledger={props.ledger}
+                class="listing relative block w-full py-1 pl-3 text-pretty aria-expanded:bg-signal"
+              >
+                <span class="absolute left-0">
+                  <Opens />
+                </span>
+                {props.ledger.facts[id].statement}
+                <Repeated sites={props.ledger.facts[id].sites} />
+              </Quoted>
+            </li>
+          )}
         </For>
       </ul>
       <Show when={props.question.facts.length > FACTS_AT_FIRST}>
         <button
           aria-expanded={all() ? "true" : "false"}
-          class="listing w-full cursor-pointer border-t py-2 pl-4 text-left font-semibold hover:underline hover:underline-offset-3"
+          class="listing mt-3 cursor-pointer font-semibold hover:underline hover:underline-offset-3"
           onClick={() => setAll(!all())}
         >
-          {all() ? "Show fewer" : `Show all ${props.question.facts.length} facts`}
+          <Opens /> {all() ? "Show fewer" : `Show all ${props.question.facts.length} facts`}
         </button>
       </Show>
-    </Part>
+    </Section>
   )
 }
 
-function FactRow(props: { fact: Fact; ledger: Ledger }) {
-  const [open, setOpen] = createSignal(false)
-  const documents = () => byDocument(props.fact.claim_ids, props.ledger.claims)
+function Section(props: { name: string; note: string; children: any }) {
   return (
-    <li class="border-t border-dotted first:border-t-0">
-      <button
-        aria-expanded={open() ? "true" : "false"}
-        class="relative block w-full cursor-pointer py-1.5 pl-4 text-left text-sm leading-snug text-pretty hover:underline hover:decoration-1 hover:underline-offset-3"
-        onClick={() => setOpen(!open())}
-      >
-        <span class="absolute left-0">
-          <Opens />
-        </span>
-        {props.fact.statement}
-        <Repeated sites={props.fact.sites} />
-      </button>
-      <Show when={open()}>
-        <div class="pb-2 pl-4">
-          <Show
-            when={documents().length === 1}
-            fallback={<Sources ids={props.fact.claim_ids} ledger={props.ledger} />}
-          >
-            <Quotes claims={documents()[0]} ledger={props.ledger} />
-          </Show>
-        </div>
-      </Show>
-    </li>
-  )
-}
-
-function Part(props: { name: string; note: any; children: any }) {
-  return (
-    <section class={`${ROW} mt-6 border-t pt-3`}>
-      <div class="pl-4 md:col-span-4">
-        <h3 class="headline text-base leading-tight text-pretty">{props.name}</h3>
-        <p class="listing mt-1 text-pretty text-muted-foreground">{props.note}</p>
+    <section class="mb-8">
+      <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 border-y border-foreground py-1">
+        <h2 class="headline text-base leading-tight">{props.name}</h2>
+        <p class="listing text-muted-foreground">{props.note}</p>
       </div>
-      <div class="md:col-span-5">{props.children}</div>
+      {props.children}
     </section>
   )
 }

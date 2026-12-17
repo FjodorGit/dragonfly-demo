@@ -34,6 +34,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Hairlines in the gutters of a grid; those left of the first column and above the first row are
+   clipped. */
+@utility ruled {
+  overflow: clip;
+  & > * {
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 1rem auto 1.25rem -1.25rem;
+      border-left: 1px solid var(--border);
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -1px 0 auto;
+      border-top: 1px solid var(--border);
+    }
+  }
+}
+
+/* Lies over the page next to the button that opened it. Never taller than half the window, so it
+   fits above or below. */
+@utility slip {
+  position-anchor: --source;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  margin: 0.25rem 0;
+  width: min(26rem, 100vw - 2rem);
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
 @layer base {
   /* Everything is in rem, so this sets the size of the whole page. */
   html {
