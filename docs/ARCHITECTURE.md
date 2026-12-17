@@ -449,7 +449,7 @@ A question raised after documents were read has no linked claims, since those re
 
 `analysis` keeps each verdict with its status, every round's problems, the strength per side, the model calls and the tool-call count; `analysis_citation` keeps each cited claim and the side it supports.
 
-**First run, Microsoft Q1–Q3 (2026-12-17):** all three accepted at the first check, 15 tool calls each, $0.26 in all. The verdicts search for evidence against as hard as for, and name their own gaps (no current OpenAI share of backlog, no seat or churn data, no chip evidence). The strength tables show the weakness: Q2's case rests on two sites (TIKR, the Motley Fool) and no filing, because the 10-Q was never fetched.
+**First run, Microsoft Q1–Q3 (2026-12-17):** all three accepted at the first check, 15 tool calls each, $0.26 in all. The verdicts search for evidence against as hard as for, and name their own gaps (no current OpenAI share of backlog, no seat or churn data, no chip evidence). The strength tables show the weakness: Q2's case rests on two sites (TIKR, the Motley Fool) and no filing: the latest 10-Q is older than the 30 days the first ingest searched, so the backlog figures come second-hand. The company's periodic reports should be fetched at setup, like the 10-K.
 
 ### Injected instructions
 
