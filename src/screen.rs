@@ -26,8 +26,8 @@ const CONTEXT: [Relation; 6] = [
     Relation::Partner,
 ];
 const MAX_CONTEXT_ENTITIES: usize = 60;
-/// Batches in flight at once; answers are handled in order.
-const CONCURRENCY: usize = 6;
+/// Batches in flight at once. Leads are labelled independently, so answers are handled as they come.
+const CONCURRENCY: usize = 16;
 
 pub struct Options {
     pub limit: i64,
@@ -162,8 +162,11 @@ pub async fn screen(
         let call = screen_leads::run(client, model, &input).await;
         (n, chunk, started_at, call)
     }))
-    .buffered(CONCURRENCY);
+    .buffer_unordered(CONCURRENCY);
+    let mut waiting = with_copies(&mut ask.iter().map(|l| l.id));
     while let Some((n, chunk, started_at, call)) = calls.next().await {
+        let here = with_copies(&mut chunk.iter().map(|l| l.id));
+        waiting -= here;
         summary.input_tokens += u64::from(call.usage.input_tokens);
         summary.output_tokens += u64::from(call.usage.output_tokens);
         let call_id = store
@@ -184,11 +187,10 @@ pub async fn screen(
             Err(e) => {
                 tracing::error!(batch = n + 1, error = %e, "screening batch failed");
                 summary.failed_batches += 1;
-                summary.unlabeled += with_copies(&mut chunk.iter().map(|l| l.id));
+                summary.unlabeled += here;
                 if e.stops_run() {
                     summary.stopped = Some(e.to_string());
-                    let done = (n + 1) * batch;
-                    summary.unlabeled += with_copies(&mut ask.iter().skip(done).map(|l| l.id));
+                    summary.unlabeled += waiting;
                     break;
                 }
                 continue;

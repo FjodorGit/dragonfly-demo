@@ -1,8 +1,8 @@
 {
   "version": "5",
   "specifiers": {
+    "npm:@fontsource-variable/archivo@^5.3.1": "5.3.1",
     "npm:@fontsource-variable/geist@^5.3.1": "5.3.1",
-    "npm:@fontsource-variable/hanken-grotesk@^5.3.1": "5.3.1",
     "npm:@solidjs/vite-plugin@^3.0.1": "3.0.1_@solidjs+web@2.0.5_solid-js@2.0.5_vite@8.4.4",
     "npm:@solidjs/web@^2.0.5": "2.0.5_solid-js@2.0.5",
     "npm:@tailwindcss/vite@^4.3.5": "4.3.5_vite@8.4.4",
@@ -44,11 +44,11 @@
         "tslib"
       ]
     },
+    "@fontsource-variable/archivo@5.3.1": {
+      "integrity": "sha512-kslyKExv7f1/M2puYDcNKh7cqWIBkkjKguP4cX2luuXuAW4Ogzz9DFvm6g8p92sozdTBUaxum0KNyrLvZt+DYg=="
+    },
     "@fontsource-variable/geist@5.3.1": {
       "integrity": "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="
-    },
-    "@fontsource-variable/hanken-grotesk@5.3.1": {
-      "integrity": "sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA=="
     },
     "@jridgewell/gen-mapping@0.3.13": {
       "integrity": "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==",
@@ -738,8 +738,8 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@fontsource-variable/archivo@^5.3.1",
         "npm:@fontsource-variable/geist@^5.3.1",
-        "npm:@fontsource-variable/hanken-grotesk@^5.3.1",
         "npm:@solidjs/vite-plugin@^3.0.1",
         "npm:@solidjs/web@^2.0.5",
         "npm:@tailwindcss/vite@^4.3.5",

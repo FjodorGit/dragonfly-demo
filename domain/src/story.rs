@@ -23,10 +23,13 @@ const STOPWORDS: &[&str] = &[
 
 /// Content words of a headline, without a trailing " - Publisher" or " | Publisher".
 pub fn words(title: &str) -> Vec<String> {
-    let title = strip_suffix(title);
+    content_words(strip_suffix(title))
+}
+
+/// The distinct words of a text in order, lowercase, singular, without stopwords.
+pub fn content_words(text: &str) -> Vec<String> {
     let mut seen = HashSet::new();
-    title
-        .split(|c: char| !c.is_alphanumeric())
+    text.split(|c: char| !c.is_alphanumeric())
         .map(str::to_lowercase)
         .filter(|w| !w.is_empty() && !STOPWORDS.contains(&w.as_str()))
         .map(|w| match w.strip_suffix('s') {

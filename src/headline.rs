@@ -1,5 +1,5 @@
-//! The `headline` job: pick the figure that opens the primer. Each pick is a `decision`; the
-//! newest one with a figure is shown.
+//! The `headline` job: pick the figures that open the primer. Each run is a `decision`; the
+//! newest one that kept any is shown.
 
 use anyhow::Result;
 use chrono::Utc;
@@ -83,31 +83,29 @@ pub async fn pick(store: &Store, model: &str, c: &CompanyRow, dry_run: bool) -> 
             quote: x.quote.clone(),
         })
         .collect();
-    let (chosen, rejected) = decide(&raw, &offers);
+    let (kept, rejected) = decide(&raw, &offers);
     store
         .save_decision(&DecisionLog {
             kind: TASK,
             company: Some(c.id),
             model_call: Some(call_id),
             inputs: json!({ "claim_ids": offers.iter().map(|o| o.id).collect::<Vec<_>>() }),
-            outcome: json!({ "pick": chosen, "rejected": rejected, "ranked": raw.picks }),
-            reason: chosen.as_ref().map(|p| p.why.clone()),
+            outcome: json!({ "picks": kept, "rejected": rejected, "ranked": raw.picks }),
+            reason: None,
             rule_version: RULE_VERSION,
         })
         .await?;
     for r in &rejected {
-        eprintln!("  passed over #{}: {}", r.claim_id, r.reason);
+        eprintln!("  dropped #{}: {}", r.claim_id, r.reason);
     }
-    match chosen {
-        Some(p) => eprintln!(
-            "{}: headline: #{} of {} figures: {}\n  {}",
-            c.name,
-            p.claim_id,
-            offers.len(),
-            p.caption,
-            p.why
-        ),
-        None => eprintln!("{}: headline: no pick passed the checks", c.name),
+    eprintln!(
+        "{}: headline: {} of {} figures kept",
+        c.name,
+        kept.len(),
+        offers.len()
+    );
+    for p in &kept {
+        eprintln!("  #{} {}\n      {}", p.claim_id, p.caption, p.why);
     }
     Ok(())
 }

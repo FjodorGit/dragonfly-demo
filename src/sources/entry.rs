@@ -10,7 +10,7 @@ use super::edgar_fts::EdgarFullText;
 use super::gdelt::Gdelt;
 use super::google_news::GoogleNews;
 use super::hacker_news::HackerNews;
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 use super::wikidata::Wikidata;
 
 /// Entry points that return leads for a phrase. For EDGAR submissions the phrase is the CIK.
@@ -67,6 +67,8 @@ impl Search {
 pub struct Outcome {
     pub search: Search,
     pub result: Result<Vec<Lead>>,
+    /// What the source had but did not return, in words.
+    pub missed: Option<String>,
     pub pages: Vec<Page>,
 }
 
@@ -96,12 +98,19 @@ impl EntryPoints {
 
     pub async fn run(&self, search: Search, query: &Query) -> Outcome {
         let mut pages = Vec::new();
+        let mut missed = None;
         let result = self
             .dispatch(search, query, &mut pages)
             .await
-            .map(|mut leads| {
-                leads.truncate(query.limit);
-                leads
+            .map(|mut found| {
+                let over = found.leads.len().saturating_sub(query.limit);
+                found.leads.truncate(query.limit);
+                let cut = (over > 0).then(|| format!("{over} lower-ranked results"));
+                missed = match (found.missed, cut) {
+                    (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+                    (a, b) => a.or(b),
+                };
+                found.leads
             });
         if let Err(e) = &result {
             tracing::error!(entry_point = search.entry_point().as_str(), phrase = %query.phrase, error = %e, "entry point failed");
@@ -109,6 +118,7 @@ impl EntryPoints {
         Outcome {
             search,
             result,
+            missed,
             pages,
         }
     }
@@ -118,7 +128,7 @@ impl EntryPoints {
         search: Search,
         query: &Query,
         pages: &mut Vec<Page>,
-    ) -> Result<Vec<Lead>> {
+    ) -> Result<Found> {
         match search {
             Search::EdgarSubmissions => {
                 let cik = query
@@ -126,7 +136,7 @@ impl EntryPoints {
                     .parse()
                     .map_err(|_| SourceError::NotFound(format!("CIK {:?}", query.phrase)))?;
                 let since = query.since.map(|s| s.date_naive());
-                self.edgar.filings(cik, since, pages).await
+                Ok(self.edgar.filings(cik, since, pages).await?.into())
             }
             Search::EdgarFullText => self.edgar_full_text.search(query, pages).await,
             Search::Gdelt => self.gdelt.search(query, pages).await,

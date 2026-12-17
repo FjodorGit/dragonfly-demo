@@ -4,14 +4,15 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 use crate::filing_profile::normalize;
 
-pub const RULE_VERSION: &str = "claims/1";
-/// Claims kept from one reading: 25, or one per 2,500 characters read for long filings, at most 60.
+pub const RULE_VERSION: &str = "claims/4";
+/// Claims kept from one reading: 25, or one per 2,500 characters read for long filings, at most 100.
 pub const MIN_CLAIMS: usize = 25;
-pub const MAX_CLAIMS: usize = 60;
+pub const MAX_CLAIMS: usize = 100;
 const CHARS_PER_CLAIM: usize = 2_500;
 
 pub fn max_claims(passage_chars: usize) -> usize {
@@ -75,10 +76,10 @@ pub struct RawClaim {
     pub subject_id: i64,
     pub subject_name: String,
     pub attributed_to: String,
+    pub stated_on: Option<String>,
     pub figure: Option<RawFigure>,
     pub topic_ids: Vec<i64>,
     pub new_topic: String,
-    pub questions: Vec<RawStance>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -90,12 +91,6 @@ pub struct RawFigure {
     pub scale: String,
     pub period: String,
     pub basis: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct RawStance {
-    pub question_id: i64,
-    pub stance: String,
 }
 
 macro_rules! str_enum {
@@ -122,12 +117,6 @@ str_enum!(ClaimType {
     Assessment = "assessment",
     Opinion = "opinion",
     Rumor = "rumor",
-});
-
-str_enum!(Stance {
-    Supports = "supports",
-    Contradicts = "contradicts",
-    Informs = "informs",
 });
 
 str_enum!(Scale {
@@ -194,9 +183,10 @@ pub struct Claim {
     pub subject_entity: Option<i64>,
     pub subject_name: String,
     pub attributed_to: String,
+    /// When it was said or the figure given, if the document tells.
+    pub stated_on: Option<NaiveDate>,
     pub figure: Option<Figure>,
     pub topics: Vec<LabelRef>,
-    pub questions: Vec<(i64, Stance)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +201,8 @@ pub struct Offered<'a> {
     pub questions: &'a HashSet<i64>,
     pub topics: &'a [Label],
     pub metrics: &'a [Label],
+    /// Nothing can have been said later than this.
+    pub read_on: NaiveDate,
     /// Claims past this many are dropped; see `max_claims`.
     pub max_claims: usize,
 }
@@ -220,7 +212,7 @@ pub struct Verified {
     pub summary: String,
     pub relevance: Relevance,
     pub claims: Vec<Checked>,
-    /// Claims whose type, stance or scale is not one of ours; a strict schema prevents these.
+    /// Claims whose type or scale is not one of ours; a strict schema prevents these.
     pub malformed: usize,
     /// Claims past the reading's cap.
     pub dropped: usize,
@@ -274,7 +266,10 @@ fn relevance(raw: &RawRelevance, offered: &Offered<'_>) -> Relevance {
 
 /// The claim, and whether its figure was left off.
 fn build(item: &RawClaim, offered: &Offered<'_>) -> Option<(Claim, bool)> {
-    let figure = item.figure.as_ref().map(|f| figure(f, offered));
+    let figure = item
+        .figure
+        .as_ref()
+        .map(|f| figure(f, &normalize(&item.quote), offered));
     let figure_dropped = matches!(figure, Some(None));
     let figure = figure.flatten();
     let mut topics: Vec<LabelRef> = Vec::new();
@@ -292,15 +287,6 @@ fn build(item: &RawClaim, offered: &Offered<'_>) -> Option<(Claim, bool)> {
     if let Some(name) = label_name(&item.new_topic, MAX_LABEL_WORDS, MAX_LABEL_CHARS) {
         push(match_label(&name, offered.topics).map_or(LabelRef::New(name), LabelRef::Existing));
     }
-    let mut questions: Vec<(i64, Stance)> = Vec::new();
-    for q in &item.questions {
-        let stance = Stance::parse(&q.stance)?;
-        if offered.questions.contains(&q.question_id)
-            && !questions.iter().any(|(id, _)| *id == q.question_id)
-        {
-            questions.push((q.question_id, stance));
-        }
-    }
     let subject_entity = (item.subject_id > 0).then_some(item.subject_id);
     let subject_name = match item.subject_id {
         COMPANY_SUBJECT => offered.company.to_string(),
@@ -314,25 +300,43 @@ fn build(item: &RawClaim, offered: &Offered<'_>) -> Option<(Claim, bool)> {
             subject_entity,
             subject_name,
             attributed_to: clip(&item.attributed_to, MAX_FIELD_CHARS),
+            stated_on: item
+                .stated_on
+                .as_deref()
+                .and_then(|d| d.parse().ok())
+                .filter(|d| *d <= offered.read_on),
             figure,
             topics,
-            questions,
         },
         figure_dropped,
     ))
 }
 
-fn figure(f: &RawFigure, offered: &Offered<'_>) -> Option<Figure> {
+fn figure(f: &RawFigure, quote: &str, offered: &Offered<'_>) -> Option<Figure> {
     let metric = if f.metric_id == NEW_METRIC {
         let name = label_name(&f.new_metric, MAX_METRIC_WORDS, MAX_METRIC_CHARS)?;
         match_label(&name, offered.metrics).map_or(LabelRef::New(name), LabelRef::Existing)
     } else {
         LabelRef::Existing(f.metric_id)
     };
+    let name = match &metric {
+        LabelRef::New(name) => Some(name.as_str()),
+        LabelRef::Existing(id) => offered
+            .metrics
+            .iter()
+            .find(|m| m.id == *id)
+            .map(|m| m.name.as_str()),
+    };
+    // "Fell 11%" under a growth metric is -11, whichever way the model wrote it.
+    let value = if f.value > 0.0 && name.is_some_and(measures_change) && declines(quote, f.value) {
+        -f.value
+    } else {
+        f.value
+    };
     Some(Figure {
         metric,
         unit: clip(&f.unit, MAX_FIELD_CHARS),
-        value: f.value,
+        value,
         scale: Scale::parse(&f.scale)?,
         period: clip(&f.period, MAX_FIELD_CHARS),
         basis: clip(&f.basis, MAX_FIELD_CHARS),
@@ -385,14 +389,156 @@ fn check(
         if !f.value.is_finite() {
             return Err("value not a number");
         }
-        if !numbers(&claim.quote).iter().any(|n| same(*n, f.value)) {
+        if !states(&claim.quote, f.value) {
             return Err("value not in quote");
         }
-        if !has_scale(&claim.quote, f.scale) {
+        if !has_scale(&claim.quote, f.scale, f.value)
+            && !table_scale(haystack, &squash(&claim.quote), f.scale)
+        {
             return Err("scale not in quote");
         }
     }
     Ok(())
+}
+
+/// Whether the quote states this value. A negative one may be written as a decline ("decreased
+/// 3%") or in an accountant's parentheses ("(1,288)").
+pub fn states(quote: &str, value: f64) -> bool {
+    let quoted = numbers(quote);
+    quoted.iter().any(|n| same(*n, value))
+        || (value < 0.0
+            && quoted.iter().any(|n| same(*n, -value))
+            && (declines(quote, -value) || in_parentheses(quote, -value)))
+}
+
+fn in_parentheses(quote: &str, value: f64) -> bool {
+    quote.split('(').skip(1).any(|s| {
+        s.split_once(')').is_some_and(|(inner, _)| {
+            inner
+                .chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '$' | ' ' | '%'))
+                && numbers(inner).iter().any(|n| same(*n, value))
+        })
+    })
+}
+
+/// A metric whose sign says which way something moved.
+fn measures_change(metric: &str) -> bool {
+    metric
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| matches!(w, "growth" | "change" | "increase"))
+}
+
+const DOWN: &[&str] = &[
+    "down",
+    "decrease",
+    "decreased",
+    "decreases",
+    "decline",
+    "declined",
+    "declines",
+    "fell",
+    "fall",
+    "falls",
+    "fallen",
+    "drop",
+    "dropped",
+    "drops",
+    "lower",
+    "shrank",
+    "lost",
+];
+const UP: &[&str] = &[
+    "up",
+    "increase",
+    "increased",
+    "increases",
+    "grew",
+    "grow",
+    "grows",
+    "growth",
+    "grown",
+    "rose",
+    "rise",
+    "rises",
+    "risen",
+    "gain",
+    "gained",
+    "gains",
+    "higher",
+    "climbed",
+    "jumped",
+];
+/// "Fell to 39%" gives a level, not a change.
+const LEVEL: &[&str] = &["to", "from", "at"];
+
+/// Whether the text says something moved down by `value`: the nearest direction word before
+/// the number in its clause, or else just after it, is one of decline.
+fn declines(text: &str, value: f64) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let bare = |w: &str| {
+        w.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let ends = |w: &str| w.ends_with(['.', ';', ',', ':']);
+    let direction = |w: &str| {
+        let w = bare(w);
+        if DOWN.contains(&w.as_str()) {
+            Some(true)
+        } else {
+            UP.contains(&w.as_str()).then_some(false)
+        }
+    };
+    words.iter().enumerate().any(|(i, w)| {
+        if !numbers(w).iter().any(|n| same(*n, value))
+            || (i > 0 && LEVEL.contains(&bare(words[i - 1]).as_str()))
+        {
+            return false;
+        }
+        let before = words[..i]
+            .iter()
+            .rev()
+            .take_while(|w| !ends(w))
+            .find_map(|w| direction(w));
+        let after = || {
+            (!ends(w))
+                .then(|| words[i + 1..].iter().take(2).find_map(|w| direction(w)))
+                .flatten()
+        };
+        before.or_else(after).unwrap_or(false)
+    })
+}
+
+/// Whether a table caption gives the scale the quoted cell leaves out: the last one before the
+/// quote ("(In millions, except per share amounts)"), in the same part of the document. Both
+/// texts are squashed. A quote that names another scale itself is taken at its word.
+fn table_scale(haystack: &str, quote: &str, scale: Scale) -> bool {
+    const CAPTIONS: &[(&str, Scale)] = &[
+        ("inthousands", Scale::Thousand),
+        ("inmillions", Scale::Million),
+        ("inbillions", Scale::Billion),
+    ];
+    if ["thousand", "million", "billion", "trillion"]
+        .iter()
+        .any(|s| quote.contains(s))
+    {
+        return false;
+    }
+    haystack.match_indices(quote).any(|(at, _)| {
+        let before = &haystack[..at];
+        let before = before.rfind("[…]").map_or(before, |cut| &before[cut..]);
+        CAPTIONS
+            .iter()
+            .flat_map(|(caption, s)| {
+                before
+                    .match_indices(caption)
+                    .filter(|(i, c)| before[i + c.len()..].starts_with([')', ',']))
+                    .map(move |(i, _)| (i, *s))
+            })
+            .max_by_key(|(i, _)| *i)
+            .is_some_and(|(_, s)| s == scale)
+    })
 }
 
 fn same(a: f64, b: f64) -> bool {
@@ -519,7 +665,8 @@ fn readings(token: &str) -> Vec<f64> {
     out
 }
 
-fn has_scale(quote: &str, scale: Scale) -> bool {
+/// Whether the quote writes this scale next to its figures.
+fn has_scale(quote: &str, scale: Scale, value: f64) -> bool {
     if scale == Scale::One {
         return true;
     }
@@ -538,7 +685,8 @@ fn has_scale(quote: &str, scale: Scale) -> bool {
         if m.contains(' ') {
             lower.contains(m)
         } else if *m == "000" {
-            lower.contains(",000") || lower.contains(".000")
+            // "51,000" is 51 thousand, not 51,000 thousand.
+            value.abs() < 1000.0 && (lower.contains(",000") || lower.contains(".000"))
         } else {
             words.contains(m) || glued(m)
         }
@@ -551,7 +699,7 @@ mod tests {
     fn long_filings_may_give_more_claims() {
         assert_eq!(super::max_claims(8_000), 25);
         assert_eq!(super::max_claims(132_843), 53);
-        assert_eq!(super::max_claims(400_000), 60);
+        assert_eq!(super::max_claims(400_000), 100);
     }
 
     use super::*;
@@ -572,6 +720,7 @@ mod tests {
             questions: q,
             topics: t,
             metrics: m,
+            read_on: NaiveDate::MAX,
             max_claims: MIN_CLAIMS,
         }
     }
@@ -584,13 +733,10 @@ mod tests {
             subject_id: 7,
             subject_name: "Azure".into(),
             attributed_to: "Microsoft".into(),
+            stated_on: None,
             figure,
             topic_ids: vec![1, 99],
             new_topic: "".into(),
-            questions: vec![RawStance {
-                question_id: 2,
-                stance: "informs".into(),
-            }],
         }
     }
 
@@ -653,7 +799,6 @@ mod tests {
         assert_eq!(c.subject_entity, Some(7));
         assert_eq!(c.figure.as_ref().unwrap().metric, LabelRef::Existing(5));
         assert_eq!(c.topics, vec![LabelRef::Existing(1)]);
-        assert_eq!(c.questions, vec![(2, Stance::Informs)]);
         assert_eq!(v.relevance.questions, vec![(2, 100, "r".to_string())]);
         assert_eq!(v.relevance.general, 30);
     }
@@ -693,8 +838,79 @@ mod tests {
         assert!(numbers("1,234.5 and 1.234,5 and 7'000").contains(&1234.5));
         assert!(numbers("7'000").contains(&7000.0));
         assert!(numbers("$29.9bn").contains(&29.9));
-        assert!(has_scale("$29.9bn", Scale::Billion) && !has_scale("$29.9bn", Scale::Million));
+        assert!(has_scale("Nearly 51,000 passengers", Scale::Thousand, 51.0));
+        assert!(!has_scale(
+            "Nearly 51,000 passengers",
+            Scale::Thousand,
+            51_000.0
+        ));
+        assert!(
+            has_scale("$29.9bn", Scale::Billion, 1.0) && !has_scale("$29.9bn", Scale::Million, 1.0)
+        );
         assert!(numbers("Ireland17%").contains(&17.0));
+    }
+
+    #[test]
+    fn declines_are_negative_under_a_change_metric() {
+        let q = "Revenue in More Personal Computing was $14.3 billion and decreased 3%";
+        assert!(states(q, -3.0) && !states(q, -14.3));
+        assert!(states(
+            "devices revenue decreased $1.0 billion or 22%",
+            -22.0
+        ));
+        assert!(states(
+            "Shares are down an average of 44% from their peaks",
+            -44.0
+        ));
+        assert!(states("a 5% decline in units", -5.0));
+        assert!(!states("Azure revenue grew 39%", -39.0));
+        assert!(!states("Azure growth fell to 39%", -39.0));
+        assert!(!states("Xbox fell 5%, while Azure grew 39%", -39.0));
+        assert!(!states("Azure, up 39%, offset lower Windows sales", -39.0));
+        assert!(states("Accounts payable (1,288) 958", -1288.0));
+        assert!(!states("Accounts payable (1,288) 958", -958.0));
+
+        let text = "Azure revenue fell 11% in the quarter.";
+        let (e, questions) = (HashSet::from([7]), HashSet::new());
+        let value = |metric: &str, v: f64| {
+            let mut f = fig(v, "one");
+            f.new_metric = metric.into();
+            let item = raw("Azure revenue fell 11%", Some(f));
+            let reading = RawReading {
+                summary: String::new(),
+                relevance: RawRelevance {
+                    questions: vec![],
+                    general: 0,
+                    general_reason: String::new(),
+                },
+                claims: vec![item],
+            };
+            let v = verify(&reading, text, &offered(&e, &questions, &[], &[]));
+            assert_eq!(v.claims[0].rejection, None);
+            v.claims[0].claim.figure.as_ref().unwrap().value
+        };
+        assert_eq!(value("Azure revenue growth", 11.0), -11.0);
+        assert_eq!(value("Azure revenue growth", -11.0), -11.0);
+        assert_eq!(value("Azure revenue shortfall", 11.0), 11.0);
+    }
+
+    #[test]
+    fn a_table_caption_gives_the_scale_of_its_cells() {
+        let text = squash(
+            "(In thousands)\nUnits 900\n(In millions, except per share amounts) (Unaudited)\n\
+             Revenue $ 331,839\nNet cash from operations 35,758 22,291\nIn millions of homes 77\n\
+             Growth was $29.9 billion\n[…]\nEmployees 228,000\n",
+        );
+        let scale = |quote: &str, s| table_scale(&text, &squash(quote), s);
+        assert!(scale("Revenue $ 331,839", Scale::Million));
+        assert!(scale(
+            "Net cash from operations 35,758 22,291",
+            Scale::Million
+        ));
+        assert!(!scale("Revenue $ 331,839", Scale::Billion));
+        assert!(scale("Units 900", Scale::Thousand) && !scale("Units 900", Scale::Million));
+        assert!(!scale("Growth was $29.9 billion", Scale::Million));
+        assert!(!scale("Employees 228,000", Scale::Million));
     }
 
     #[test]

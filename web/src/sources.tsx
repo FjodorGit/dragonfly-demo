@@ -1,19 +1,20 @@
 import { createSignal, For, Show } from "solid-js"
 
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group"
-import { byDocument, type Claim, date, sourceName } from "~/primer"
+import { Leaves, Opens, Repeated } from "~/marks"
+import { byDocument, type Claim, date, type Ledger, sourceName } from "~/primer"
 
 /** The documents a statement rests on; choosing one shows what it says, word for word. */
-export function Sources(props: { ids: number[]; claims: Record<string, Claim> }) {
+export function Sources(props: { ids: number[]; ledger: Ledger }) {
   const [open, setOpen] = createSignal<string[]>([])
-  const documents = () => byDocument(props.ids, props.claims)
+  const documents = () => byDocument(props.ids, props.ledger.claims)
   const shown = () => documents().find(([c]) => c.url === open()[0])
 
   return (
-    <div class="mt-2">
+    <div class="mt-1">
       <ToggleGroup
         aria-label="Sources"
-        class="w-auto flex-wrap items-baseline gap-x-4 gap-y-1"
+        class="w-auto flex-wrap items-baseline gap-x-3 gap-y-0"
         value={open()}
         onValueChange={setOpen}
       >
@@ -21,42 +22,45 @@ export function Sources(props: { ids: number[]; claims: Record<string, Claim> })
           {([claim]) => (
             <ToggleGroupItem
               value={claim.url}
-              class="h-auto min-w-0 px-0! py-1 text-left text-[0.8125rem] font-normal whitespace-normal text-muted-foreground underline decoration-border underline-offset-4 hover:bg-transparent hover:text-foreground hover:decoration-foreground aria-pressed:bg-signal aria-pressed:text-foreground aria-pressed:no-underline aria-pressed:shadow-[-0.375rem_0_var(--signal),0.375rem_0_var(--signal)]"
+              class="listing h-auto min-w-0 cursor-pointer items-baseline gap-1 px-0! py-1 text-left font-normal whitespace-normal text-muted-foreground hover:bg-transparent hover:text-foreground hover:underline hover:underline-offset-3 aria-pressed:bg-signal aria-pressed:text-foreground aria-pressed:shadow-[-0.25rem_0_var(--signal),0.25rem_0_var(--signal)]"
             >
+              <Opens />
               {sourceName(claim)}
             </ToggleGroupItem>
           )}
         </For>
       </ToggleGroup>
       <Show when={shown()} keyed>
-        {claims => <Quotes claims={claims} />}
+        {claims => <Quotes claims={claims} ledger={props.ledger} />}
       </Show>
     </div>
   )
 }
 
-function Quotes(props: { claims: Claim[] }) {
+export function Quotes(props: { claims: Claim[]; ledger: Ledger }) {
   const source = () => props.claims[0]
   return (
-    <div class="mt-2 mb-4 bg-muted p-4 text-[0.875rem] leading-normal">
+    <div class="mt-1 mb-3 bg-muted p-3 text-sm leading-snug">
       <For each={props.claims}>
         {claim => (
-          <figure class="mb-4">
+          <figure class="mb-3">
             <blockquote>“{claim.quote}”</blockquote>
-            <figcaption class="mt-1 text-muted-foreground">
+            <figcaption class="listing mt-1 text-muted-foreground">
               According to {claim.attributed_to}
+              <Repeated sites={props.ledger.facts[claim.fact]?.sites ?? 1} />
             </figcaption>
           </figure>
         )}
       </For>
-      <p class="border-t pt-3">
+      <p class="listing border-t pt-2">
         <a
-          class="underline underline-offset-4"
+          class="font-semibold hover:underline hover:underline-offset-3"
           href={/^https?:/.test(source().url) ? source().url : undefined}
           target="_blank"
           rel="noreferrer"
         >
           {source().title ?? source().url}
+          <Leaves />
         </a>
         <span class="block text-muted-foreground">
           {[source().site, source().published && date(source().published!)]

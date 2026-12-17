@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, DurationRound, NaiveDateTime, Utc};
 use domain::lead::{EntryPoint, Lead, Query};
+use futures::{StreamExt, TryStreamExt};
 use reqwest::StatusCode;
 use url::Url;
 
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 
 const BASE_URL: &str = "https://data.gdeltproject.org/gdeltv2/";
 const DATE_FORMAT: &str = "%Y%m%d%H%M%S";
@@ -19,6 +20,8 @@ const MAX_LOOKBACK: chrono::Duration = chrono::Duration::days(1);
 /// A file appears a few minutes after the window it covers.
 const PUBLISH_DELAY: chrono::Duration = chrono::Duration::minutes(5);
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// Files downloaded at once. They are static files; each unzips to some tens of MB.
+const CONCURRENCY: usize = 8;
 
 const COL_DATE: usize = 1;
 const COL_COLLECTION: usize = 2;
@@ -45,40 +48,29 @@ impl Gdelt {
     pub fn new(http: Http) -> Self {
         Gdelt {
             http,
-            pacer: Pacer::new(Duration::from_millis(500)),
+            pacer: Pacer::new(Duration::from_millis(100)),
         }
     }
 
     /// Scans every file since `query.since` (at most a day back). Leads are ranked by how
     /// often the article mentions the terms; `pages` keeps only the matching rows per file, without the GCAM scores.
-    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
+    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Found> {
         let now = Utc::now();
-        let since = query
-            .since
-            .unwrap_or(now - MAX_LOOKBACK)
-            .max(now - MAX_LOOKBACK);
+        let oldest = now - MAX_LOOKBACK;
+        let missed = query.since.filter(|s| *s < oldest).map(|s| {
+            format!(
+                "articles from {} to {}",
+                s.format("%F %H:%M"),
+                oldest.format("%F %H:%M")
+            )
+        });
+        let since = query.since.unwrap_or(oldest).max(oldest);
         let terms: Vec<String> = query.terms().iter().map(|t| t.to_lowercase()).collect();
         let mut found: Vec<(usize, Lead)> = Vec::new();
-        for slot in slots(since, now) {
-            let url = format!("{BASE_URL}{}.gkg.csv.zip", slot.format(DATE_FORMAT));
-            self.pacer.wait().await;
-            let zipped = match self.http.bytes(self.http.get(&url).timeout(TIMEOUT)).await {
-                Ok(b) => b,
-                // GDELT skips a window now and then, and the newest may not be out yet.
-                Err(SourceError::Status { status, .. }) if status == StatusCode::NOT_FOUND => {
-                    tracing::debug!(%url, "no GKG file");
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            let terms = terms.clone();
-            let file = url.clone();
-            let matched = tokio::task::spawn_blocking(move || {
-                let text = unzip(&zipped).map_err(|e| SourceError::parse(&file, e))?;
-                Ok::<_, SourceError>(parse(&text, &terms))
-            })
-            .await
-            .map_err(|e| SourceError::parse(&url, e))??;
+        let mut files = futures::stream::iter(slots(since, now))
+            .map(|slot| self.file(slot, &terms))
+            .buffered(CONCURRENCY);
+        while let Some((url, matched)) = files.try_next().await? {
             if !matched.is_empty() {
                 pages.push(Page {
                     url,
@@ -92,7 +84,33 @@ impl Gdelt {
             found.extend(matched.into_iter().map(|m| (m.mentions, m.lead)));
         }
         found.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.published_at.cmp(&a.1.published_at)));
-        Ok(found.into_iter().map(|(_, lead)| lead).collect())
+        Ok(Found {
+            leads: found.into_iter().map(|(_, lead)| lead).collect(),
+            missed,
+        })
+    }
+
+    /// The matching rows of one 15-minute file; none when GDELT has no such file.
+    async fn file(&self, slot: DateTime<Utc>, terms: &[String]) -> Result<(String, Vec<Match>)> {
+        let url = format!("{BASE_URL}{}.gkg.csv.zip", slot.format(DATE_FORMAT));
+        self.pacer.wait().await;
+        let zipped = match self.http.bytes(self.http.get(&url).timeout(TIMEOUT)).await {
+            Ok(b) => b,
+            // GDELT skips a window now and then, and the newest may not be out yet.
+            Err(SourceError::Status { status, .. }) if status == StatusCode::NOT_FOUND => {
+                tracing::debug!(%url, "no GKG file");
+                return Ok((url, Vec::new()));
+            }
+            Err(e) => return Err(e),
+        };
+        let (terms, file) = (terms.to_vec(), url.clone());
+        let matched = tokio::task::spawn_blocking(move || {
+            let text = unzip(&zipped).map_err(|e| SourceError::parse(&file, e))?;
+            Ok::<_, SourceError>(parse(&text, &terms))
+        })
+        .await
+        .map_err(|e| SourceError::parse(&url, e))??;
+        Ok((url, matched))
     }
 }
 
@@ -268,7 +286,7 @@ mod tests {
             limit: 5,
         };
         let mut pages = Vec::new();
-        assert!(!gdelt.search(&q, &mut pages).await.unwrap().is_empty());
+        assert!(!gdelt.search(&q, &mut pages).await.unwrap().leads.is_empty());
         assert!(!pages.is_empty());
     }
 }

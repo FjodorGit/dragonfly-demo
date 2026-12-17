@@ -4,7 +4,7 @@
 //! - posts: whole; they are short and informal ("microsoft"), so names are no test
 //! - articles: whole, up to a cap; past it, the paragraphs that name something
 //! - other companies' filings: paragraphs that name the company or its entities
-//! - the company's own filings: sections, since they say "we", not the company's name
+//! - the company's own filings: sections, with the financial statements and their notes, since they say "we", not the company's name
 //! - ownership forms (3, 4, 5): none, they are structured and read by code
 //!
 //! A document outside the company's own filings that names nothing is off topic.
@@ -21,6 +21,25 @@ const CONTEXT: usize = 1;
 const LEDE: usize = 2;
 const MAX_HEADING_CHARS: usize = 150;
 const STRUCTURED_FORMS: &[&str] = &["3", "4", "5"];
+/// Forms EDGAR lists under a company that someone else wrote about it: insiders, large holders,
+/// shareholders with a proposal, bidders, and the SEC's own letters. Without any "/A".
+pub const OTHERS_FORMS: &[&str] = &[
+    "3",
+    "4",
+    "5",
+    "144",
+    "PX14A6G",
+    "PX14A6N",
+    "SC 13D",
+    "SC 13G",
+    "SCHEDULE 13D",
+    "SCHEDULE 13G",
+    "DFAN14A",
+    "DEFN14A",
+    "PREN14A",
+    "SC TO-T",
+    "UPLOAD",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Doc<'a> {
@@ -286,8 +305,8 @@ pub fn item_heading(line: &str) -> Option<(String, &str)> {
 /// The sections that carry news in each periodic form, by item id.
 fn wanted(form: &str) -> Option<Wanted> {
     match form {
-        "10-K" => Some(Wanted::Items(&["1a", "7"])),
-        "10-Q" => Some(Wanted::Items(&["1a", "2"])),
+        "10-K" => Some(Wanted::Items(&["1a", "7", "8"])),
+        "10-Q" => Some(Wanted::Items(&["1", "1a", "2"])),
         "8-K" | "6-K" => Some(Wanted::AllBut(&["9.01"])),
         _ => None,
     }
@@ -545,6 +564,31 @@ mod tests {
                 && !kept.contains("Rates.")
                 && !kept.contains("Risk Factors 14")
         );
+    }
+
+    #[test]
+    fn notes_to_the_financial_statements_are_read() {
+        let text = String::from("PART I\nITEM 1. FINANCIAL STATEMENTS\n")
+            + &para("NOTE 4. Revenue from OpenAI was $10.0 billion.").repeat(3)
+            + "Item 1\n"
+            + &para("NOTE 12. Leases not yet commenced.")
+            + "ITEM 2. MANAGEMENT'S DISCUSSION\n"
+            + &para("Revenue increased.")
+            + "ITEM 3. MARKET RISK\nRates.\nPART II\nITEM 1. LEGAL PROCEEDINGS\nSee Note 13.\n";
+        let doc = |form| Doc::Filing {
+            form,
+            own: true,
+            filer: None,
+        };
+        let kept = select(doc("10-Q"), &text, NAMES).render(&text);
+        assert!(kept.contains("Revenue from OpenAI") && kept.contains("Leases not yet commenced"));
+        assert!(kept.contains("Revenue increased.") && !kept.contains("Rates."));
+
+        let text = String::from("ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA\n")
+            + &para("NOTE 1. Policies.")
+            + "ITEM 9. CHANGES IN ACCOUNTANTS\nNone.\n";
+        let kept = select(doc("10-K"), &text, NAMES).render(&text);
+        assert!(kept.contains("Policies.") && !kept.contains("None."));
     }
 
     #[test]

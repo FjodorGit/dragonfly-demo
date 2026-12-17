@@ -34,7 +34,7 @@ impl Store {
             .collect())
     }
 
-    /// Per group: duplicates hand their queries and filing to the kept entity and are
+    /// Per group: duplicates hand their queries, claims and filing to the kept entity and are
     /// deleted; the kept one gets every spelling and the search name.
     pub async fn apply_resolution(&self, groups: &[Group]) -> sqlx::Result<u64> {
         let mut tx = self.pool.begin().await?;
@@ -56,6 +56,13 @@ impl Store {
                      where k.id = $1 and k.document_id is null",
                     g.keep,
                     &g.merge,
+                )
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query!(
+                    "update claim set subject_entity = $1 where subject_entity = any($2)",
+                    g.keep,
+                    &g.merge
                 )
                 .execute(&mut *tx)
                 .await?;
@@ -111,6 +118,18 @@ mod tests {
         )
         .await;
 
+        sqlx::raw_sql(
+            "insert into extraction_run (company_id, model, purpose) values (1, 'm', 'main');
+             insert into extraction (run_id, document_id, passage_method, passage_chars, rule_version)
+             values (1, 1, 'whole', 1, 'v');
+             insert into claim (extraction_id, document_id, company_id, statement, quote, claim_type,
+                                subject_name, subject_entity, attributed_to, rule_version)
+             values (1, 1, 1, 's', 'q', 'event', 'X', 2, 'X', 'v');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
         let people = store.people_to_resolve(1).await.unwrap();
         assert_eq!(people[1].aliases, ["SCHARF CHARLES W"]);
         let group = Group {
@@ -147,5 +166,11 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(owner, Some(keep));
+        let subject =
+            sqlx::query_scalar::<_, Option<i64>>("select subject_entity from claim where id = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(subject, Some(keep));
     }
 }

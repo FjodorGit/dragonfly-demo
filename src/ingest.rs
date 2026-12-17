@@ -14,19 +14,22 @@ use crate::store::{CompanyId, FinishedRun, KeyedLead, RunCounts, Store, StoredQu
 /// Indexes publish late, so each run looks back a little past the cursor; duplicates are cheap.
 const OVERLAP: Duration = Duration::hours(1);
 const FIRST_LOOKBACK: Duration = Duration::days(30);
-const LIMIT: usize = 100;
+/// Every page is a request, and every lead is screened.
+const LIMIT: usize = 500;
 /// GDELT scans files rather than paging an index: a 4-hour run finds a few hundred articles
 /// for a large company, ranked by how often they name it.
 const GDELT_LIMIT: usize = 400;
 /// Above one response, so that a full Google News search is split by day.
 const GOOGLE_NEWS_LIMIT: usize = 1000;
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 pub struct EntrySummary {
     pub ok: u32,
     pub failed: u32,
     pub found: i64,
     pub new: i64,
+    /// Searches that did not return everything, as `phrase: what was missed`.
+    pub missed: Vec<String>,
 }
 
 pub type Summary = BTreeMap<EntryPoint, EntrySummary>;
@@ -103,6 +106,7 @@ async fn run_query(
             query_id: q.id,
             started_at,
             pages: outcome.pages,
+            missed: outcome.missed.clone(),
             result,
         })
         .await?;
@@ -111,6 +115,9 @@ async fn run_query(
         summary.failed += 1;
     } else {
         summary.ok += 1;
+    }
+    if let Some(missed) = outcome.missed {
+        summary.missed.push(format!("{}: {missed}", q.phrase));
     }
     summary.found += i64::from(found);
     summary.new += i64::from(new);

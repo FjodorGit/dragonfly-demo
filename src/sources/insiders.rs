@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 use domain::lead::FilingRef;
+use futures::{StreamExt, TryStreamExt};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use url::Url;
@@ -31,6 +32,8 @@ pub struct Insider {
 const FORMS: [&str; 4] = ["3", "4", "3/A", "4/A"];
 const MAX_DOCUMENTS: usize = 80;
 const MAX_STALE: usize = 25;
+/// Reports fetched at once; the SEC pacer still spaces the requests.
+const CONCURRENCY: usize = 6;
 const SUFFIXES: [&str; 5] = ["jr", "sr", "ii", "iii", "iv"];
 
 /// A reporting owner as it appears in one ownership document.
@@ -71,13 +74,20 @@ pub async fn collect(edgar: &Edgar, cik: u64, since: NaiveDate) -> Result<(Vec<I
     let mut found: Vec<Insider> = Vec::new();
     let mut stale = 0;
     let mut fetched = 0;
-    for lead in leads {
-        let Some(filing) = lead.filing else { continue };
-        if fetched >= MAX_DOCUMENTS || stale >= MAX_STALE {
-            break;
-        }
-        let url = raw_url(&lead.url);
-        let xml = edgar.document(&url).await?;
+    let reports = leads
+        .into_iter()
+        .filter_map(|l| Some((raw_url(&l.url), l.filing?)))
+        .take(MAX_DOCUMENTS);
+    // In order, so the newest report per person comes first.
+    let mut reports = futures::stream::iter(reports)
+        .map(|(url, filing)| async move {
+            let xml = edgar.document(&url).await?;
+            Ok::<_, SourceError>((url, filing, xml))
+        })
+        .buffered(CONCURRENCY);
+    while stale < MAX_STALE
+        && let Some((url, filing, xml)) = reports.try_next().await?
+    {
         fetched += 1;
         let mut fresh = false;
         for owner in parse_owners(&xml, &url).unwrap_or_default() {

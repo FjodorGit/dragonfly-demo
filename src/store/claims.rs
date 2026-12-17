@@ -7,7 +7,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::fetch::followed;
 
-use super::{CompanyId, Store};
+use super::{CompanyId, Store, others_forms};
 
 pub type ExtractionRunId = i64;
 
@@ -18,7 +18,7 @@ pub enum Purpose {
 }
 
 impl Purpose {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Purpose::Main => "main",
             Purpose::Trial => "trial",
@@ -45,8 +45,8 @@ pub struct ExtractCandidate {
     pub text: String,
     pub published_at: Option<DateTime<Utc>>,
     pub story: Option<i64>,
-    /// Read successfully by a main run already.
-    pub extracted: bool,
+    /// The rules of its newest successful main reading; None if never read.
+    pub read_under: Option<String>,
 }
 
 pub struct NewExtraction<'a> {
@@ -71,7 +71,6 @@ pub struct RunClaim {
     pub attributed_to: String,
     pub figure: Option<String>,
     pub topics: Vec<String>,
-    pub questions: Vec<String>,
     pub rejection: Option<String>,
 }
 
@@ -168,13 +167,15 @@ impl Store {
                  from lead_story ls join story s on s.id = ls.story_id
                  where s.company_id = $1
                  order by ls.lead_id, ls.id desc)
-             select d.id, d.kind, d.filing_form, l.filing_filer as "filer?",
+             select d.id, d.kind, d.filing_form, case when regexp_replace(l.filing_form, '/A$', '') <> all($2) then l.filing_filer end as "filer?",
                     coalesce(l.site, substring(d.url from '://(?:www\.)?([^/:]+)')) as site,
                     d.title, d.text, d.published_at,
-                    coalesce(l.filing_cik = co.cik, d.kind in ('annual_report', 'proxy_statement')) as "own!",
+                    coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),
+                             d.kind in ('annual_report', 'proxy_statement')) as "own!",
                     cur.story_id as "story?",
-                    exists (select 1 from extraction e join extraction_run r on r.id = e.run_id
-                            where e.document_id = d.id and r.purpose = 'main' and e.error is null) as "extracted!"
+                    (select e.rule_version from extraction e join extraction_run r on r.id = e.run_id
+                     where e.document_id = d.id and r.purpose = 'main' and e.error is null
+                     order by e.id desc limit 1) as read_under
              from document d
              left join lead l on l.id = d.lead_id
              join company co on co.id = d.company_id
@@ -188,6 +189,7 @@ impl Store {
                                  and o.filing_form = d.filing_form)
              order by d.published_at nulls last, d.id"#,
             company,
+            &others_forms(),
         )
         .fetch_all(&self.pool)
         .await
@@ -272,8 +274,8 @@ impl Store {
             let claim = sqlx::query_scalar!(
                 "insert into claim (extraction_id, document_id, company_id, statement, quote, claim_type,
                     subject_entity, subject_name, attributed_to, metric_id, value, scale, unit, period,
-                    basis, rejection, rule_version)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::float8::numeric, $12, $13, $14, $15, $16, $17)
+                    basis, rejection, rule_version, stated_on)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::float8::numeric, $12, $13, $14, $15, $16, $17, $18)
                  returning id",
                 id,
                 e.document,
@@ -292,6 +294,7 @@ impl Store {
                 f.map(|f| f.basis.as_str()),
                 checked.rejection,
                 RULE_VERSION,
+                c.stated_on,
             )
             .fetch_one(&mut *tx)
             .await?;
@@ -309,16 +312,6 @@ impl Store {
                     "insert into claim_topic (claim_id, topic_id) values ($1, $2) on conflict do nothing",
                     claim,
                     topic,
-                )
-                .execute(&mut *tx)
-                .await?;
-            }
-            for (question, stance) in &c.questions {
-                sqlx::query!(
-                    "insert into claim_question (claim_id, question_id, stance) values ($1, $2, $3)",
-                    claim,
-                    question,
-                    stance.as_str(),
                 )
                 .execute(&mut *tx)
                 .await?;
@@ -365,9 +358,7 @@ impl Store {
                       end as figure,
                       coalesce((select array_agg(t.name || case when t.state = 'proposed' then '*' else '' end order by t.name)
                                 from claim_topic ct join topic t on t.id = ct.topic_id
-                                where ct.claim_id = c.id), '{}') as "topics!",
-                      coalesce((select array_agg('Q' || q.question_id || ' ' || q.stance order by q.question_id)
-                                from claim_question q where q.claim_id = c.id), '{}') as "questions!"
+                                where ct.claim_id = c.id), '{}') as "topics!"
              from claim c join extraction e on e.id = c.extraction_id
              left join metric m on m.id = c.metric_id
              where e.run_id = $1 order by c.id"#,

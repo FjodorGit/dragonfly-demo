@@ -36,11 +36,11 @@ impl Store {
                                      '{}') as topics,
                             row_number() over (partition by c.document_id order by c.id) as n
                      from claim c
+                     join live_claim using (id)
                      join extraction e on e.id = c.extraction_id
-                     join extraction_run r on r.id = e.run_id and r.purpose = 'main'
                      join document d on d.id = c.document_id
                      left join source s on s.id = d.source_id
-                     where c.company_id = $1 and c.rejection is null
+                     where c.company_id = $1
                        and e.general_relevance is not null) x
                where n <= $3
                order by general_relevance desc, id

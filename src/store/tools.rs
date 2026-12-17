@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{CompanyId, Store};
+use super::{CompanyId, Store, others_forms};
 
 /// A claim where it can be found, ready to cite.
 #[derive(Debug, Clone, Serialize)]
@@ -23,12 +23,12 @@ pub struct ClaimRow {
     pub period: Option<String>,
     pub basis: Option<String>,
     pub topics: Vec<String>,
-    /// Open questions it bears on, with the stance: `"3:supports"`.
-    pub questions: Vec<String>,
+    /// The subquestions it helps answer.
+    pub subquestions: Vec<i64>,
     pub document_id: i64,
     /// article, post, filing, annual_report, proxy_statement, ownership_report.
     pub source_kind: String,
-    /// A filing by the company itself.
+    /// Written by the company itself, not only filed under its name.
     pub own_report: bool,
     pub site: Option<String>,
     pub title: Option<String>,
@@ -40,11 +40,10 @@ pub struct ClaimRow {
 pub struct Hit {
     pub id: i64,
     pub document_id: i64,
-    pub stance: Option<String>,
 }
 
 pub struct Filters<'a> {
-    pub question: Option<i64>,
+    pub subquestion: Option<i64>,
     pub topic: Option<i64>,
     pub text: Option<&'a str>,
     pub claim_type: Option<&'a str>,
@@ -69,10 +68,6 @@ pub struct QuestionRow {
     pub text: String,
     pub origin: String,
     pub reason: Option<String>,
-    pub supports: i64,
-    pub contradicts: i64,
-    pub informs: i64,
-    pub newest: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -126,21 +121,19 @@ pub struct ToolCallLog<'a> {
 const MAX_HITS: i64 = 500;
 
 impl Store {
-    /// Claims matching every given filter. With a question, those from articles that matter most
-    /// to it come first, then newest first; the stance is the one for that question.
+    /// Claims matching every given filter. With a subquestion, those from articles that matter
+    /// most to its question come first, then newest first.
     pub async fn claim_hits(&self, company: CompanyId, f: &Filters<'_>) -> sqlx::Result<Vec<Hit>> {
         sqlx::query_as!(
             Hit,
-            r#"select c.id, c.document_id,
-                      (select cq.stance from claim_question cq
-                       where cq.claim_id = c.id and cq.question_id = $2) as stance
+            r#"select c.id, c.document_id
                from claim c
+               join live_claim using (id)
                join extraction e on e.id = c.extraction_id
-               join extraction_run r on r.id = e.run_id and r.purpose = 'main'
                join document d on d.id = c.document_id
-               where c.company_id = $1 and c.rejection is null
-                 and ($2::bigint is null or exists (select 1 from claim_question cq
-                                                    where cq.claim_id = c.id and cq.question_id = $2))
+               where c.company_id = $1
+                 and ($2::bigint is null or exists (select 1 from subquestion_claim sc
+                                                    where sc.claim_id = c.id and sc.subquestion_id = $2))
                  and ($3::bigint is null or exists (select 1 from claim_topic ct
                                                     where ct.claim_id = c.id and ct.topic_id = $3))
                  and ($4::text is null or to_tsvector('english', c.statement || ' ' || c.quote)
@@ -148,11 +141,12 @@ impl Store {
                  and ($5::text is null or c.claim_type = $5)
                  and ($6::timestamptz is null or coalesce(d.published_at, d.fetched_at) >= $6)
                order by (select eq.relevance from extraction_question eq
-                         where eq.extraction_id = e.id and eq.question_id = $2) desc nulls last,
+                         join subquestion s on s.question_id = eq.question_id
+                         where eq.extraction_id = e.id and s.id = $2) desc nulls last,
                         coalesce(d.published_at, d.fetched_at) desc, c.id desc
                limit $7"#,
             company,
-            f.question,
+            f.subquestion,
             f.topic,
             f.text,
             f.claim_type,
@@ -173,11 +167,12 @@ impl Store {
                       coalesce((select array_agg(t.name order by t.name) from claim_topic ct
                                 join topic t on t.id = ct.topic_id where ct.claim_id = c.id), '{}')
                           as "topics!",
-                      coalesce((select array_agg(cq.question_id || ':' || cq.stance order by cq.question_id)
-                                from claim_question cq where cq.claim_id = c.id), '{}') as "questions!",
+                      coalesce((select array_agg(sc.subquestion_id order by sc.subquestion_id)
+                                from subquestion_claim sc where sc.claim_id = c.id), '{}') as "subquestions!",
                       c.document_id, d.kind as source_kind,
-                      coalesce(l.filing_cik = co.cik, false) as "own_report!",
-                      s.site as "site?", d.title, d.url, d.published_at as published
+                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),
+                               d.kind in ('annual_report', 'proxy_statement')) as "own_report!",
+                      coalesce(s.site, substring(d.url from '://(?:www\.)?([^/:]+)')) as site, d.title, d.url, d.published_at as published
                from unnest($1::bigint[]) with ordinality as i(id, n)
                join claim c on c.id = i.id
                join document d on d.id = c.document_id
@@ -187,6 +182,7 @@ impl Store {
                left join metric m on m.id = c.metric_id
                order by i.n"#,
             ids,
+            &others_forms(),
         )
         .fetch_all(&self.pool)
         .await
@@ -204,7 +200,7 @@ impl Store {
                 r#"select l.id, l.name, l.unit, l.aliases, l.state,
                           count(c.id) as "claims!", max(d.published_at) as newest
                    from metric l
-                   left join claim c on c.metric_id = l.id and c.rejection is null
+                   left join claim c on c.metric_id = l.id and c.id in (select id from live_claim)
                    left join document d on d.id = c.document_id
                    where l.company_id = $1 and l.run_id is null and l.state <> 'retired'
                    group by l.id order by count(c.id) desc, l.name"#,
@@ -219,7 +215,7 @@ impl Store {
                           count(c.id) as "claims!", max(d.published_at) as newest
                    from topic l
                    left join claim_topic ct on ct.topic_id = l.id
-                   left join claim c on c.id = ct.claim_id and c.rejection is null
+                   left join claim c on c.id = ct.claim_id and c.id in (select id from live_claim)
                    left join document d on d.id = c.document_id
                    where l.company_id = $1 and l.run_id is null and l.state <> 'retired'
                    group by l.id order by count(c.id) desc, l.name"#,
@@ -235,10 +231,9 @@ impl Store {
     pub async fn metric_claim_ids(&self, metric: i64) -> sqlx::Result<Vec<i64>> {
         sqlx::query_scalar!(
             r#"select c.id from claim c
-               join extraction e on e.id = c.extraction_id
-               join extraction_run r on r.id = e.run_id and r.purpose = 'main'
+               join live_claim using (id)
                join document d on d.id = c.document_id
-               where c.metric_id = $1 and c.rejection is null and c.value is not null
+               where c.metric_id = $1 and c.value is not null
                order by coalesce(d.published_at, d.fetched_at), c.id"#,
             metric
         )
@@ -249,21 +244,8 @@ impl Store {
     pub async fn question_rows(&self, company: CompanyId) -> sqlx::Result<Vec<QuestionRow>> {
         sqlx::query_as!(
             QuestionRow,
-            r#"select q.id, q.text, q.origin, q.reason,
-                      count(*) filter (where cq.stance = 'supports') as "supports!",
-                      count(*) filter (where cq.stance = 'contradicts') as "contradicts!",
-                      count(*) filter (where cq.stance = 'informs') as "informs!",
-                      max(d.published_at) as newest
-               from question q
-               left join claim_question cq on cq.question_id = q.id
-                   and exists (select 1 from claim c
-                               join extraction e on e.id = c.extraction_id
-                               join extraction_run r on r.id = e.run_id and r.purpose = 'main'
-                               where c.id = cq.claim_id and c.rejection is null)
-               left join claim c on c.id = cq.claim_id
-               left join document d on d.id = c.document_id
-               where q.company_id = $1 and q.active
-               group by q.id order by q.id"#,
+            "select id, text, origin, reason from question
+             where company_id = $1 and active order by id",
             company
         )
         .fetch_all(&self.pool)
@@ -343,10 +325,9 @@ impl Store {
         let rows = sqlx::query!(
             r#"select c.id, count(*) over () as "total!"
                from claim c
-               join extraction e on e.id = c.extraction_id
-               join extraction_run r on r.id = e.run_id and r.purpose = 'main'
-               where c.company_id = $1 and c.rejection is null and c.created_at >= $2
-               order by (select count(*) from claim_question cq where cq.claim_id = c.id) desc,
+               join live_claim using (id)
+               where c.company_id = $1 and c.created_at >= $2
+               order by (select count(*) from subquestion_claim sc where sc.claim_id = c.id) desc,
                         c.created_at desc, c.id desc
                limit $3"#,
             company,
@@ -376,5 +357,59 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+
+    use super::*;
+
+    #[sqlx::test]
+    async fn a_filing_counts_once_and_belongs_to_its_author(pool: PgPool) {
+        sqlx::raw_sql(
+            "insert into company (name, cik) values ('X', 7);
+             insert into lead (url, filing_cik, filing_form, filing_accession) values
+                 ('https://sec.gov/k', 7, '10-K', 'a'), ('https://sec.gov/p', 7, 'PX14A6G', 'b'),
+                 ('https://sec.gov/s', 8, 'S-1/A', 'c');
+             insert into document (company_id, url, kind, filing_accession, filing_form, content_hash, text, lead_id)
+             values (1, 'https://www.sec.gov/k', 'annual_report', 'a', '10-K', '', '', null),
+                    (1, 'https://sec.gov/k', 'filing', 'a', '10-K', '', '', 1),
+                    (1, 'https://sec.gov/p', 'filing', 'b', 'PX14A6G', '', '', 2),
+                    (1, 'https://sec.gov/s', 'filing', 'c', 'S-1/A', '', '', 3);
+             insert into extraction_run (company_id, model, purpose) values (1, 'm', 'main'), (1, 'm', 'trial');
+             insert into extraction (run_id, document_id, passage_method, passage_chars, rule_version, error)
+             values (1, 1, 'whole', 1, 'v', null), (1, 2, 'whole', 1, 'v', null), (1, 3, 'whole', 1, 'v', null),
+                    (1, 4, 'whole', 1, 'v', null), (1, 4, 'whole', 1, 'v', null),
+                    (2, 3, 'whole', 1, 'v', null), (1, 3, 'whole', 1, 'v', 'failed');
+             insert into claim (extraction_id, document_id, company_id, statement, quote, claim_type,
+                                subject_name, attributed_to, rule_version, rejection)
+             select e.id, e.document_id, 1, 's', 'q', 'event', 'X', 'X', 'v', null from extraction e order by e.id;
+             insert into claim (extraction_id, document_id, company_id, statement, quote, claim_type,
+                                subject_name, attributed_to, rule_version, rejection)
+             values (1, 1, 1, 's', 'q', 'event', 'X', 'X', 'v', 'duplicate');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let store = Store::from_pool(pool);
+        let since = DateTime::from_timestamp(0, 0).unwrap();
+        let (mut ids, total) = store.claims_since(1, since, 20).await.unwrap();
+        ids.sort_unstable();
+        // The setup copy of the 10-K, the proposal, and the newer reading of the S-1/A.
+        assert_eq!((ids.clone(), total), (vec![1, 3, 5], 3));
+        let own: Vec<(bool, Option<String>)> = store
+            .claim_rows(&ids)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.own_report, c.site))
+            .collect();
+        let site = Some("sec.gov".to_string());
+        assert_eq!(
+            own,
+            vec![(true, site.clone()), (false, site.clone()), (false, site)]
+        );
     }
 }

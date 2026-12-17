@@ -13,7 +13,9 @@ use crate::sources::http::Page;
 pub mod analysis;
 pub mod claims;
 pub mod document;
+pub mod facts;
 pub mod fetch;
+pub mod figures;
 pub mod model;
 pub mod passages;
 pub mod people;
@@ -22,6 +24,7 @@ pub mod questions;
 pub mod resolution;
 pub mod screen;
 pub mod story;
+pub mod subquestions;
 pub mod tools;
 
 pub type CompanyId = i64;
@@ -51,6 +54,7 @@ pub struct FinishedRun {
     pub query_id: QueryId,
     pub started_at: DateTime<Utc>,
     pub pages: Vec<Page>,
+    pub missed: Option<String>,
     /// Leads in the order the entry point ranked them, or the error.
     pub result: Result<Vec<KeyedLead>, String>,
 }
@@ -59,6 +63,15 @@ pub struct FinishedRun {
 pub struct RunCounts {
     pub found: i32,
     pub new: i32,
+}
+
+/// Forms someone else wrote about the company, as a query parameter. EDGAR names the company as
+/// their filer too, so that name says nothing.
+fn others_forms() -> Vec<String> {
+    domain::passages::OTHERS_FORMS
+        .iter()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 /// Held while a job runs; dropping it closes the session and releases the advisory lock.
@@ -358,13 +371,14 @@ impl Store {
         }
 
         sqlx::query!(
-            "update entry_run set finished_at = now(), status = $2, leads_found = $3, leads_new = $4, error = $5
+            "update entry_run set finished_at = now(), status = $2, leads_found = $3, leads_new = $4, error = $5, missed = $6
              where id = $1",
             run.run_id,
             if error.is_none() { "ok" } else { "error" },
             counts.found,
             counts.new,
             error,
+            run.missed,
         )
         .execute(&mut *tx)
         .await?;
@@ -483,6 +497,7 @@ mod tests {
                 query_id: q,
                 started_at: at,
                 pages,
+                missed: None,
                 result,
             })
             .await

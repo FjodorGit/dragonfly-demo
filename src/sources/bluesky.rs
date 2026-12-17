@@ -1,13 +1,14 @@
 //! Bluesky post search via the public AppView. No key.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use domain::lead::{EntryPoint, Lead, Query};
 use serde::Deserialize;
 use url::Url;
 
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 
 const SEARCH_URL: &str = "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts";
 const POST_URL: &str = "https://bsky.app/profile";
@@ -27,30 +28,72 @@ impl Bluesky {
         }
     }
 
-    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
-        let mut params = vec![
-            ("q", query.quoted_terms()),
-            ("sort", "latest".to_string()),
-            ("limit", query.limit.min(MAX_PAGE).to_string()),
-        ];
-        if let Some(since) = query.since {
-            params.push((
-                "since",
-                since.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-            ));
+    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Found> {
+        let mut leads = Vec::new();
+        let mut posts = HashSet::new();
+        let mut until = None;
+        loop {
+            let size = (query.limit - posts.len()).min(MAX_PAGE);
+            let mut params = vec![
+                ("q", query.quoted_terms()),
+                ("sort", "latest".to_string()),
+                ("limit", size.to_string()),
+            ];
+            if let Some(since) = query.since {
+                params.push(("since", timestamp(since)));
+            }
+            if let Some(until) = until {
+                params.push(("until", timestamp(until)));
+            }
+            self.pacer.wait().await;
+            let body = self
+                .http
+                .record(self.http.get(SEARCH_URL).query(&params), pages)
+                .await?;
+            let page = page(body)?;
+            let before = posts.len();
+            for (uri, found) in page.posts {
+                if posts.insert(uri) {
+                    leads.extend(found);
+                }
+            }
+            let left = page.total.saturating_sub(posts.len());
+            // The cursor needs an account; the oldest post's time pages as well.
+            match page.oldest {
+                Some(oldest) if page.full && posts.len() > before && posts.len() < query.limit => {
+                    until = Some(oldest + TimeDelta::seconds(1));
+                }
+                Some(oldest) if page.full && left > 0 => {
+                    return Ok(Found {
+                        leads,
+                        missed: Some(format!("about {left} posts before {}", timestamp(oldest))),
+                    });
+                }
+                _ => return Ok(leads.into()),
+            }
         }
-        self.pacer.wait().await;
-        let body = self
-            .http
-            .record(self.http.get(SEARCH_URL).query(&params), pages)
-            .await?;
-        parse(body)
     }
 }
 
+fn timestamp(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+struct PostPage {
+    /// Each post with its leads.
+    posts: Vec<(String, Vec<Lead>)>,
+    oldest: Option<DateTime<Utc>>,
+    total: usize,
+    /// More may follow.
+    full: bool,
+}
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Response {
     posts: Vec<Post>,
+    hits_total: Option<usize>,
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -110,11 +153,21 @@ struct External {
 
 /// Each external link in a post is a lead with the post as `via`;
 /// a post without links is its own lead.
-pub fn parse(body: &str) -> Result<Vec<Lead>> {
+fn page(body: &str) -> Result<PostPage> {
     let response: Response =
         serde_json::from_str(body).map_err(|e| SourceError::parse(SEARCH_URL, e))?;
-    let mut leads = Vec::with_capacity(response.posts.len());
+    let mut out = PostPage {
+        posts: Vec::with_capacity(response.posts.len()),
+        oldest: response
+            .posts
+            .iter()
+            .filter_map(|p| p.record.created_at.min(p.indexed_at).or(p.indexed_at))
+            .min(),
+        total: response.hits_total.unwrap_or(0),
+        full: response.cursor.is_some(),
+    };
     for post in response.posts {
+        let mut leads = Vec::new();
         let rkey = post.uri.rsplit('/').next().unwrap_or_default();
         let web = Url::parse(&format!("{POST_URL}/{}/post/{rkey}", post.author.handle))
             .map_err(|e| SourceError::parse(SEARCH_URL, e))?;
@@ -179,8 +232,9 @@ pub fn parse(body: &str) -> Result<Vec<Lead>> {
             };
             leads.push(lead);
         }
+        out.posts.push((post.uri.clone(), leads));
     }
-    Ok(leads)
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -189,7 +243,9 @@ mod tests {
 
     #[test]
     fn parses_fixture() {
-        let leads = parse(include_str!("fixtures/bluesky.json")).unwrap();
+        let page = page(include_str!("fixtures/bluesky.json")).unwrap();
+        assert!(page.oldest.is_some());
+        let leads: Vec<Lead> = page.posts.into_iter().flat_map(|(_, l)| l).collect();
         assert!(!leads.is_empty());
         let linked = leads
             .iter()
@@ -219,6 +275,13 @@ mod tests {
             since: None,
             limit: 5,
         };
-        assert!(!bsky.search(&q, &mut Vec::new()).await.unwrap().is_empty());
+        assert!(
+            !bsky
+                .search(&q, &mut Vec::new())
+                .await
+                .unwrap()
+                .leads
+                .is_empty()
+        );
     }
 }

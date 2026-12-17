@@ -2,7 +2,7 @@
 
 @import "tailwindcss";
 @import "./solid-ui.css";
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/archivo/standard.css";
 
 :root {
   color-scheme: light;
@@ -17,11 +17,34 @@
 }
 
 @theme inline {
-  --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Archivo Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --color-signal: var(--signal);
 }
 
+@utility headline {
+  font-stretch: 88%;
+  font-weight: 700;
+}
+
+/* The narrow small type of a stock table. */
+@utility listing {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-stretch: 80%;
+  font-variant-numeric: tabular-nums;
+}
+
 @layer base {
+  /* Everything is in rem, so this sets the size of the whole page. */
+  html {
+    font-size: 106.25%;
+    @media (width >= 64rem) {
+      font-size: 118.75%;
+    }
+    @media (width >= 100rem) {
+      font-size: 131.25%;
+    }
+  }
   :focus-visible {
     outline: 2px solid var(--foreground);
     outline-offset: 3px;

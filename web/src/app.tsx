@@ -9,7 +9,7 @@ const asked = decodeURIComponent(location.pathname.slice(1))
 
 export function App() {
   return (
-    <main class="mx-auto max-w-[84rem] px-5 pb-24 sm:px-10">
+    <main class="mx-auto max-w-[92rem] px-4 pb-20 sm:px-8">
       <Errored
         fallback={(_, retry) => (
           <Notice>
@@ -44,7 +44,7 @@ function Page() {
   return (
     <>
       <Show when={companies().length > 1}>
-        <nav aria-label="Companies" class="flex flex-wrap gap-x-6 gap-y-1 pt-6 text-[0.8125rem]">
+        <nav aria-label="Companies" class="flex flex-wrap gap-x-6 gap-y-1 listing pt-4">
           <For each={companies()}>
             {c => (
               <a
@@ -77,49 +77,48 @@ function PrimerView(props: { primer: Primer }) {
   const reading = () => props.primer.reading
   return (
     <>
-      <header class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 pt-8 pb-5">
-        <h1 class="text-3xl font-medium tracking-tight">{props.primer.name}</h1>
-        <p class="text-[0.8125rem] text-muted-foreground">
-          {count(reading().claims, "claim")} read from {count(reading().documents, "document")}
-          {reading().newest && `, last on ${date(reading().newest!)}`}
+      <header class="pt-6">
+        <h1 class="headline border-t-4 border-foreground pt-2 pb-1 text-5xl">{props.primer.name}</h1>
+        <p class="listing flex flex-wrap justify-between gap-x-6 border-y border-foreground py-1">
+          <span>{reading().newest ? `Read to ${date(reading().newest!)}` : "Nothing read yet"}</span>
+          <span>{count(reading().documents, "document")}</span>
+          <span>{count(reading().sites, "site")}</span>
+          <span>{count(reading().claims, "claim")}</span>
         </p>
       </header>
-      <Headline primer={props.primer} />
-      <Accordion multiple render={part => <ul {...part} />}>
-        <For each={props.primer.questions}>
-          {question => <QuestionRow question={question} claims={props.primer.claims} />}
-        </For>
-      </Accordion>
+      <div class="grid gap-y-5 pt-5 lg:grid-cols-12">
+        <Show when={props.primer.figures.length}>
+          <Figures primer={props.primer} />
+        </Show>
+        <section aria-label="Open questions" class={props.primer.figures.length ? "max-lg:border-t max-lg:border-foreground max-lg:pt-5 lg:col-span-9 lg:border-l lg:pl-6" : "lg:col-span-12"}>
+          <Accordion multiple render={part => <ul {...part} />}>
+            <For each={props.primer.questions}>
+              {question => <QuestionRow question={question} ledger={props.primer} />}
+            </For>
+          </Accordion>
+        </section>
+      </div>
     </>
   )
 }
 
-function Headline(props: { primer: Primer }) {
-  const shown = () => {
-    const pick = props.primer.headline
-    const claim = pick && props.primer.claims[pick.claim_id]
-    return pick && claim ? { pick, figure: figure(claim) } : null
-  }
+function Figures(props: { primer: Primer }) {
+  const claim = (id: number) => props.primer.claims[id]
   return (
-    <Show when={shown()}>
-      {s => (
-        <section class="grid items-end gap-x-8 gap-y-5 border-t pt-14 pb-16 lg:grid-cols-12">
-          <p class="flex flex-wrap items-baseline gap-x-4 lg:col-span-8">
-            <span class="text-[clamp(5rem,16vw,13.5rem)] leading-[0.8] font-medium tracking-[-0.035em]">
-              {s().figure[0]}
-            </span>
-            <span class="text-[clamp(1.5rem,3vw,2.5rem)] tracking-tight">{s().figure[1]}</span>
-          </p>
-          <div class="lg:col-span-4">
-            <p class="text-lg leading-snug font-medium text-pretty">{s().pick.caption}</p>
-            <p class="mt-2 text-[0.9375rem] leading-normal text-pretty text-muted-foreground">
-              {s().pick.why}
-            </p>
-            <Sources ids={[s().pick.claim_id]} claims={props.primer.claims} />
-          </div>
-        </section>
-      )}
-    </Show>
+    <section aria-label="Figures" class="lg:col-span-3 lg:pr-6">
+      <ul class="grid gap-x-6 sm:grid-cols-3 lg:grid-cols-1">
+        <For each={props.primer.figures.filter(f => claim(f.claim_id))}>
+          {f => (
+            <li class="py-3 first:pt-0 sm:max-lg:pt-0 max-sm:not-first:border-t lg:not-first:border-t">
+              <p class="headline text-2xl leading-tight tabular-nums">{figure(claim(f.claim_id))}</p>
+              <p class="text-sm leading-snug text-pretty">{f.caption}</p>
+              <p class="mt-1.5 text-sm leading-snug text-pretty text-muted-foreground">{f.why}</p>
+              <Sources ids={[f.claim_id]} ledger={props.primer} />
+            </li>
+          )}
+        </For>
+      </ul>
+    </section>
   )
 }
 

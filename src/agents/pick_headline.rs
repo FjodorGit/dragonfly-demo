@@ -10,19 +10,19 @@ pub const TASK: &str = "pick_headline";
 const MAX_OUTPUT_TOKENS: u32 = 6000;
 
 const INSTRUCTIONS: &str = "\
-A portfolio manager at a fundamental equity fund opens a primer on a company. Above the open \
-questions stands one figure. They have seen the headlines and the bank reports, so it must be \
+A portfolio manager at a fundamental equity fund opens a primer on a company. Beside the open \
+questions stand three figures. They have seen the headlines and the bank reports, so each must be \
 one that makes them stop: it changes how they see the business, and they probably did not know \
 it. You receive the company, its open questions, and claims with a figure, each with an id.
 
-Return your 3 best picks, the best first.
+Return your 3 best picks, the best first, each about a different side of the business.
 - The figure is about the company itself: its size, commitments, dependence or exposure. Not a \
 share price, an analyst's target, a product benchmark, or another company's results.
 - Prefer a figure that stands on its own and is large or lopsided for the business. Prefer the \
 company's own reported figures, and recent ones, over estimates.
 - Well-known headline figures such as total revenue or a growth rate everyone quotes do not \
 surprise.
-- caption: at most 120 characters, reading on from the figure, which is shown above it in large \
+- caption: at most 120 characters, reading on from the figure, which is shown above it in bold \
 type. Do not repeat the figure. Plain words, no hype; say what it measures and as \
 of when, so that it makes sense to someone who has read nothing else. Use \
 no other number unless the claim states it.

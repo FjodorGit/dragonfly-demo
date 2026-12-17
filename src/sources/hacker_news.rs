@@ -7,7 +7,7 @@ use domain::lead::{EntryPoint, Lead, Query};
 use serde::Deserialize;
 use url::Url;
 
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 
 const SEARCH_URL: &str = "https://hn.algolia.com/api/v1/search_by_date";
 const ITEM_URL: &str = "https://news.ycombinator.com/item?id=";
@@ -26,29 +26,49 @@ impl HackerNews {
         }
     }
 
-    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
-        let mut params = vec![
-            ("query", query.quoted_terms()),
-            ("tags", "story".to_string()),
-            ("hitsPerPage", query.limit.min(MAX_PAGE).to_string()),
-        ];
-        if let Some(since) = query.since {
-            params.push((
-                "numericFilters",
-                format!("created_at_i>{}", since.timestamp()),
-            ));
+    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Found> {
+        let mut leads = Vec::new();
+        for page in 0.. {
+            let mut params = vec![
+                ("query", query.quoted_terms()),
+                ("tags", "story".to_string()),
+                ("hitsPerPage", MAX_PAGE.to_string()),
+                ("page", page.to_string()),
+            ];
+            if let Some(since) = query.since {
+                params.push((
+                    "numericFilters",
+                    format!("created_at_i>{}", since.timestamp()),
+                ));
+            }
+            self.pacer.wait().await;
+            let body = self
+                .http
+                .record(self.http.get(SEARCH_URL).query(&params), pages)
+                .await?;
+            let (total, batch) = parse(body)?;
+            let last = batch.len() < MAX_PAGE || total <= leads.len() + batch.len();
+            leads.extend(batch);
+            if last {
+                break;
+            }
+            if leads.len() >= query.limit {
+                let missed = format!("{} older stories", total.saturating_sub(query.limit));
+                leads.truncate(query.limit);
+                return Ok(Found {
+                    leads,
+                    missed: Some(missed),
+                });
+            }
         }
-        self.pacer.wait().await;
-        let body = self
-            .http
-            .record(self.http.get(SEARCH_URL).query(&params), pages)
-            .await?;
-        parse(body)
+        Ok(leads.into())
     }
 }
 
 #[derive(Deserialize)]
 struct Response {
+    #[serde(rename = "nbHits", default)]
+    total: usize,
     hits: Vec<Hit>,
 }
 
@@ -66,7 +86,8 @@ struct Hit {
 
 /// A story's lead is the page it links to; the HN thread is `via`.
 /// Text posts (Ask HN) have no link, so the thread itself is the lead.
-pub fn parse(body: &str) -> Result<Vec<Lead>> {
+/// With how many stories match in all.
+fn parse(body: &str) -> Result<(usize, Vec<Lead>)> {
     let response: Response =
         serde_json::from_str(body).map_err(|e| SourceError::parse(SEARCH_URL, e))?;
     let mut leads = Vec::with_capacity(response.hits.len());
@@ -88,7 +109,7 @@ pub fn parse(body: &str) -> Result<Vec<Lead>> {
         lead.engagement = hit.points;
         leads.push(lead);
     }
-    Ok(leads)
+    Ok((response.total, leads))
 }
 
 #[cfg(test)]
@@ -97,7 +118,7 @@ mod tests {
 
     #[test]
     fn parses_fixture() {
-        let leads = parse(include_str!("fixtures/hacker_news.json")).unwrap();
+        let (_, leads) = parse(include_str!("fixtures/hacker_news.json")).unwrap();
         assert!(!leads.is_empty());
         let linked = leads
             .iter()
@@ -121,6 +142,12 @@ mod tests {
             since: None,
             limit: 5,
         };
-        assert!(!hn.search(&q, &mut Vec::new()).await.unwrap().is_empty());
+        assert!(
+            !hn.search(&q, &mut Vec::new())
+                .await
+                .unwrap()
+                .leads
+                .is_empty()
+        );
     }
 }

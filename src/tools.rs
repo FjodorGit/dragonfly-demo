@@ -2,20 +2,20 @@
 //! and a fixed query, bound to one company by code, returning the envelope from
 //! `domain::tools`. Every call is logged.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 use anyhow::Result;
 use chrono::Utc;
-use domain::claims::{ClaimType, Stance, label_key};
+use domain::claims::{ClaimType, label_key};
 use domain::tools::{
-    Envelope, MAX_CLAIMS, MAX_LABELS, Status, balance, date, is_stale, limit, missing_sides,
-    spread, status, text,
+    Envelope, MAX_CLAIMS, MAX_LABELS, Status, date, is_stale, limit, spread, status, text,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::evidence::{self, Subquestion};
 use crate::store::tools::{
     ClaimRow, CompanyRow, DocumentRow, EntityRow, Filters, QuestionRow, ToolCallLog, VocabRow,
 };
@@ -65,19 +65,20 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "list_questions",
-            "The open questions, with who raised them and how many stored claims support, \
-             contradict or inform each. Start here.",
+            "The open questions, with who raised them, and the subquestions each asks: how many \
+             distinct facts help answer it, how often they were reported and on how many \
+             sites, how many are in the company's own reports (primary), only opinion or rumour \
+             (weak), or stale. Start here.",
             json!({}),
         ),
         tool(
             "search_claims",
             "Stored claims, each with its id, statement, exact quote, type, figure if any, topics, \
-             stances on open questions and source. At most 20, newest first. With question_id, \
-             claims from the articles most relevant to it come first, and evidence for and against \
-             is taken in turn so neither crowds out the other. All \
+             source, and the subquestions it helps answer. At most 20, newest first. With \
+             subquestion_id, claims from the articles most relevant to it come first. All \
              filters combine; null leaves one out. Cite claims by id.",
             json!({
-                "question_id": { "type": ["integer", "null"], "description": "Only claims bearing on this open question." },
+                "subquestion_id": { "type": ["integer", "null"], "description": "Only claims that help answer this subquestion." },
                 "topic": { "type": ["string", "null"], "description": "Exact topic name, as list_vocabulary gives it." },
                 "text": { "type": ["string", "null"], "description": "Words to find in statement or quote; \"quoted phrase\", or, -word work." },
                 "claim_type": { "anyOf": [{ "type": "string", "enum": types }, { "type": "null" }] },
@@ -107,7 +108,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "changes_since",
-            "Claims stored since a date, those bearing on open questions first. At most 20.",
+            "Claims stored since a date, those that help answer a question first. At most 20.",
             json!({ "since": { "type": "string", "description": "YYYY-MM-DD" } }),
         ),
     ]
@@ -119,6 +120,19 @@ struct ClaimOut {
     claim: ClaimRow,
     /// Older than claims of its type stay current.
     stale: bool,
+    /// Why its figure may not be used alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    figure_note: Option<String>,
+    /// Claims with the figure that replaced it, or that disagree.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    against: Vec<i64>,
+}
+
+#[derive(Serialize)]
+struct QuestionOut {
+    #[serde(flatten)]
+    question: QuestionRow,
+    subquestions: Vec<Subquestion>,
 }
 
 #[derive(Serialize)]
@@ -141,7 +155,7 @@ struct NoArgs {}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SearchArgs {
-    question_id: Option<i64>,
+    subquestion_id: Option<i64>,
     topic: Option<String>,
     text: Option<String>,
     claim_type: Option<String>,
@@ -274,7 +288,7 @@ impl Tools<'_> {
         })
     }
 
-    async fn list_questions(&self, a: &Value) -> Result<Envelope<QuestionRow>> {
+    async fn list_questions(&self, a: &Value) -> Result<Envelope<QuestionOut>> {
         let NoArgs {} = check!(args(a));
         let rows = self.store.question_rows(self.company).await?;
         if rows.is_empty() {
@@ -282,25 +296,32 @@ impl Tools<'_> {
                 "no open questions yet; read claims with search_claims",
             ));
         }
-        let one_sided: Vec<String> = rows
+        let subquestions = evidence::subquestions(self.store, self.company).await?;
+        let without: Vec<String> = subquestions
             .iter()
-            .filter(|q| q.supports == 0 || q.contradicts == 0)
-            .map(|q| q.id.to_string())
+            .filter(|s| s.evidence.claims == 0)
+            .map(|s| s.id.to_string())
             .collect();
         Ok(Envelope {
-            status: if one_sided.is_empty() {
+            status: if without.is_empty() {
                 Status::Ok
             } else {
                 Status::Partial
             },
-            as_of: rows.iter().filter_map(|q| q.newest).max(),
-            note: (!one_sided.is_empty()).then(|| {
-                format!(
-                    "questions {} lack evidence for or against",
-                    one_sided.join(", ")
-                )
-            }),
-            data: rows,
+            as_of: subquestions.iter().filter_map(|s| s.newest).max(),
+            note: (!without.is_empty())
+                .then(|| format!("no claims for subquestions {}", without.join(", "))),
+            data: rows
+                .into_iter()
+                .map(|question| QuestionOut {
+                    subquestions: subquestions
+                        .iter()
+                        .filter(|s| s.question == question.id)
+                        .cloned()
+                        .collect(),
+                    question,
+                })
+                .collect(),
             truncated: false,
         })
     }
@@ -308,18 +329,18 @@ impl Tools<'_> {
     async fn search_claims(&self, a: &Value) -> Result<Envelope<ClaimOut>> {
         let s: SearchArgs = check!(args(a));
         let max = check!(limit(s.limit, MAX_CLAIMS));
-        if let Some(q) = s.question_id {
-            let open = self.store.question_rows(self.company).await?;
-            match open.iter().find(|o| o.id == q) {
+        if let Some(id) = s.subquestion_id {
+            let all = evidence::subquestions(self.store, self.company).await?;
+            match all.iter().find(|x| x.id == id) {
                 None => {
                     return Ok(Envelope::error(format!(
-                        "no open question {q}; see list_questions"
+                        "no subquestion {id}; see list_questions"
                     )));
                 }
-                Some(o) if o.supports + o.contradicts + o.informs == 0 => {
+                Some(x) if x.evidence.claims == 0 => {
                     return Ok(Envelope::missing(format!(
-                        "no claims are linked to question {q} yet: documents read before it was \
-                         raised were not judged against it; search by text or topic instead"
+                        "no stored claim is known to help answer subquestion {id}; search by text \
+                         or topic instead"
                     )));
                 }
                 Some(_) => {}
@@ -353,7 +374,7 @@ impl Tools<'_> {
             .claim_hits(
                 self.company,
                 &Filters {
-                    question: s.question_id,
+                    subquestion: s.subquestion_id,
                     topic,
                     text: words.as_deref(),
                     claim_type: s.claim_type.as_deref(),
@@ -373,24 +394,7 @@ impl Tools<'_> {
                 .collect::<Vec<_>>(),
             PER_DOCUMENT,
         );
-        let stance: HashMap<i64, Option<&str>> =
-            hits.iter().map(|h| (h.id, h.stance.as_deref())).collect();
-        let chosen: Vec<i64> = if s.question_id.is_some() {
-            let with_stance: Vec<(i64, Stance)> = order
-                .iter()
-                .map(|id| {
-                    (
-                        *id,
-                        stance[id]
-                            .and_then(Stance::parse)
-                            .unwrap_or(Stance::Informs),
-                    )
-                })
-                .collect();
-            balance(&with_stance, max)
-        } else {
-            order.into_iter().take(max).collect()
-        };
+        let chosen: Vec<i64> = order.into_iter().take(max).collect();
         let mut e = self.claims(&chosen).await?;
         e.truncated = hits.len() > chosen.len();
         let mut notes = Vec::new();
@@ -401,18 +405,6 @@ impl Tools<'_> {
                 hits.len(),
                 if hits.len() as i64 >= 500 { "+" } else { "" }
             ));
-        }
-        if s.question_id.is_some() {
-            let found: Vec<Stance> = hits
-                .iter()
-                .filter_map(|h| h.stance.as_deref().and_then(Stance::parse))
-                .collect();
-            if let Some(n) = missing_sides(&found) {
-                if e.status == Status::Ok {
-                    e.status = Status::Partial;
-                }
-                notes.push(n);
-            }
         }
         e.note = join(e.note, notes);
         Ok(e)
@@ -510,7 +502,7 @@ impl Tools<'_> {
         let mut e = self.claims(&ids).await?;
         e.truncated = total as usize > ids.len();
         let note = e.truncated.then(|| {
-            format!("{} of {total} new claims shown, those on open questions first; search_claims with since narrows", ids.len())
+            format!("{} of {total} new claims shown, those that help answer a question first; search_claims with since narrows", ids.len())
         });
         e.note = join(e.note, note.into_iter().collect());
         Ok(e)
@@ -519,15 +511,33 @@ impl Tools<'_> {
     /// Claims by id with their staleness, in the envelope.
     async fn claims(&self, ids: &[i64]) -> Result<Envelope<ClaimOut>> {
         let now = Utc::now();
+        // A contested figure comes with one of those it must be told with.
+        let mut all = ids.to_vec();
+        for c in self.store.contested(ids).await? {
+            if !c.against.iter().any(|a| all.contains(a)) {
+                all.extend(c.against.first());
+            }
+        }
+        let contested = self.store.contested(&all).await?;
         let data: Vec<ClaimOut> = self
             .store
-            .claim_rows(ids)
+            .claim_rows(&all)
             .await?
             .into_iter()
             .map(|claim| {
                 let t = ClaimType::parse(&claim.claim_type).unwrap_or(ClaimType::Rumor);
+                let c = contested.iter().find(|c| c.claim_id == claim.id);
                 ClaimOut {
                     stale: is_stale(t, claim.published, now),
+                    figure_note: c.map(|c| {
+                        let what = match c.standing.as_str() {
+                            "replaced" => "replaced by a later figure",
+                            "outweighed" => "contradicted by a better source",
+                            _ => "disputed: equally good sources give another figure",
+                        };
+                        format!("{}: {what}, see against", c.quantity)
+                    }),
+                    against: c.map_or(Vec::new(), |c| c.against.clone()),
                     claim,
                 }
             })

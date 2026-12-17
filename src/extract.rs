@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use domain::claims::{Label, Offered, RawReading, max_claims, verify};
+use domain::claims::{Label, Offered, RULE_VERSION, RawReading, max_claims, verify};
 use domain::entity::Relation;
 use domain::passages::{Doc, Method, Selection, select};
 use domain::relevance::{Followed, Lane, PRIMARY_SITES, StoryScore, share};
@@ -82,12 +82,34 @@ pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>>
         .collect())
 }
 
-/// Up to `limit` readable documents no main run has read yet: those of stories worth reading
+/// Which documents a main run reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Pick {
+    /// Not read yet.
+    Unread,
+    /// The company's own reports, last read under older rules.
+    OutdatedOwn,
+    /// Every document last read under older rules.
+    OutdatedAll,
+}
+
+impl Pick {
+    fn takes(self, doc: &ExtractCandidate) -> bool {
+        let outdated = doc.read_under.as_deref().is_some_and(|v| v != RULE_VERSION);
+        match self {
+            Pick::Unread => doc.read_under.is_none(),
+            Pick::OutdatedOwn => outdated && doc.own,
+            Pick::OutdatedAll => outdated,
+        }
+    }
+}
+
+/// Up to `limit` readable documents of those picked: those of stories worth reading
 /// first, shared out across lanes like fetching, newest first on ties, then the rest.
-pub fn unread(docs: Vec<Prepared>, limit: usize) -> Vec<Prepared> {
+pub fn choose(docs: Vec<Prepared>, pick: Pick, limit: usize) -> Vec<Prepared> {
     let mut docs: Vec<Option<Prepared>> = docs
         .into_iter()
-        .filter(|p| p.readable() && !p.doc.extracted)
+        .filter(|p| p.readable() && pick.takes(&p.doc))
         .map(Some)
         .collect();
     docs.sort_by_key(|p| std::cmp::Reverse(p.as_ref().and_then(|p| p.doc.published_at)));
@@ -273,6 +295,7 @@ pub async fn extract(
                     questions: &question_ids,
                     topics: &topics,
                     metrics: &metrics,
+                    read_on: Utc::now().date_naive(),
                     max_claims: max_claims(text.len()),
                 },
             )

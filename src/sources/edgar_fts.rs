@@ -7,7 +7,7 @@ use domain::lead::{EntryPoint, FilingRef, Lead, Query};
 use serde::Deserialize;
 use url::Url;
 
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 
 const SEARCH_URL: &str = "https://efts.sec.gov/LATEST/search-index";
 const ARCHIVES_URL: &str = "https://www.sec.gov/Archives/edgar/data";
@@ -24,9 +24,10 @@ impl EdgarFullText {
         EdgarFullText { http, pacer: sec }
     }
 
-    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
+    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Found> {
         let page_count = query.limit.div_ceil(PAGE_SIZE).clamp(1, MAX_PAGES);
         let mut leads: Vec<Lead> = Vec::new();
+        let mut left = 0;
         for page in 0..page_count {
             let mut params = vec![
                 ("q", query.quoted_terms()),
@@ -42,19 +43,22 @@ impl EdgarFullText {
                 .http
                 .record(self.http.get(SEARCH_URL).query(&params), pages)
                 .await?;
-            let batch = parse(body)?;
+            let (total, batch) = parse(body)?;
             let exhausted = batch.is_empty();
+            left = total.saturating_sub((page + 1) * PAGE_SIZE);
             for lead in batch {
                 if !leads.iter().any(|l| l.url == lead.url) {
                     leads.push(lead);
                 }
             }
-            if exhausted || leads.len() >= query.limit {
+            if exhausted || left == 0 || leads.len() >= query.limit {
                 break;
             }
         }
-        leads.truncate(query.limit);
-        Ok(leads)
+        Ok(Found {
+            leads,
+            missed: (left > 0).then(|| format!("{left} more documents")),
+        })
     }
 }
 
@@ -65,7 +69,13 @@ struct Response {
 
 #[derive(Deserialize)]
 struct Hits {
+    total: Option<Total>,
     hits: Vec<Hit>,
+}
+
+#[derive(Deserialize)]
+struct Total {
+    value: usize,
 }
 
 #[derive(Deserialize)]
@@ -91,9 +101,11 @@ struct Source {
 
 /// Hits are individual documents, so one filing can yield several leads.
 /// Hits that cannot be turned into a document URL are skipped.
-pub fn parse(body: &str) -> Result<Vec<Lead>> {
+/// With how many match in all.
+fn parse(body: &str) -> Result<(usize, Vec<Lead>)> {
     let response: Response =
         serde_json::from_str(body).map_err(|e| SourceError::parse(SEARCH_URL, e))?;
+    let total = response.hits.total.map_or(0, |t| t.value);
     let mut leads: Vec<Lead> = Vec::with_capacity(response.hits.hits.len());
     for hit in response.hits.hits {
         let Some(lead) = lead_from(hit) else { continue };
@@ -101,7 +113,7 @@ pub fn parse(body: &str) -> Result<Vec<Lead>> {
             leads.push(lead);
         }
     }
-    Ok(leads)
+    Ok((total, leads))
 }
 
 fn lead_from(hit: Hit) -> Option<Lead> {
@@ -152,7 +164,7 @@ mod tests {
 
     #[test]
     fn parses_fixture() {
-        let leads = parse(include_str!("fixtures/edgar_fts.json")).unwrap();
+        let (_, leads) = parse(include_str!("fixtures/edgar_fts.json")).unwrap();
         assert!(!leads.is_empty());
         for lead in &leads {
             let filing = lead.filing.as_ref().unwrap();
@@ -192,6 +204,13 @@ mod tests {
             since: None,
             limit: 5,
         };
-        assert!(!edgar.search(&q, &mut Vec::new()).await.unwrap().is_empty());
+        assert!(
+            !edgar
+                .search(&q, &mut Vec::new())
+                .await
+                .unwrap()
+                .leads
+                .is_empty()
+        );
     }
 }

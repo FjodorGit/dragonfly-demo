@@ -1,27 +1,21 @@
-//! The `analyze` job: an analyst agent argues each open question both ways through the database
-//! tools; code checks every citation and figure, measures each side's evidence, and keeps the
-//! verdict with its problems.
+//! The `analyze` job: an analyst agent answers each open question, subquestion by subquestion,
+//! through the database tools; code checks every citation and figure, and keeps the verdict with
+//! its problems and how much evidence there was.
 
 use std::collections::HashMap;
 use std::fmt::Write;
 
 use anyhow::Result;
 use chrono::Utc;
-use domain::claims::ClaimType;
-use domain::tools::is_stale;
-use domain::verdict::{
-    Citable, Evidence, Problem, RULE_VERSION, RawVerdict, Strength, check, strength,
-    without_problems,
-};
-use serde::Serialize;
+use domain::verdict::{Citable, Problem, RULE_VERSION, RawVerdict, check, without_problems};
 use serde_json::{Value, json};
 
 use crate::agents::analyst::{self, TASK};
 use crate::agents::openai::{OpenAi, output};
+use crate::evidence::Subquestion;
 use crate::store::Store;
 use crate::store::analysis::NewAnalysis;
 use crate::store::model::{CompanyRow, ModelCallLog};
-use crate::store::tools::ClaimRow;
 use crate::tools::{Tools, definitions};
 
 /// Model turns per question, the last one without tools.
@@ -36,18 +30,11 @@ pub struct Outcome {
     pub analysis: i64,
     pub status: &'static str,
     pub verdict: Option<RawVerdict>,
-    pub strength: Option<Sides>,
     pub problems: Vec<Vec<Problem>>,
     pub tool_calls: usize,
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Sides {
-    pub supports: Strength,
-    pub contradicts: Strength,
 }
 
 pub async fn analyze(
@@ -56,8 +43,10 @@ pub async fn analyze(
     model: &str,
     company: &CompanyRow,
     question: (i64, &str),
+    subquestions: &[&Subquestion],
 ) -> Result<Outcome> {
     let (qid, text) = question;
+    let ids: Vec<i64> = subquestions.iter().map(|s| s.id).collect();
     let agent = format!("analyst/q{qid}");
     let tools = Tools {
         store,
@@ -69,7 +58,7 @@ pub async fn analyze(
     let today = Utc::now().date_naive().to_string();
     let mut input = vec![
         json!({"role": "system", "content": analyst::instructions()}),
-        json!({"role": "user", "content": analyst::user_message(qid, text, &company.name, &today)}),
+        json!({"role": "user", "content": analyst::user_message(qid, text, subquestions, &company.name, &today)}),
     ];
     let mut shown: HashMap<i64, Citable> = HashMap::new();
     let mut out = Outcome {
@@ -77,7 +66,6 @@ pub async fn analyze(
         analysis: 0,
         status: "failed",
         verdict: None,
-        strength: None,
         problems: vec![],
         tool_calls: 0,
         input_tokens: 0,
@@ -158,7 +146,7 @@ pub async fn analyze(
                 break;
             }
         };
-        let problems = check(&raw, qid, &shown);
+        let problems = check(&raw, qid, &ids, &shown);
         if problems.is_empty() {
             out.status = if repairs > 0 { "repaired" } else { "accepted" };
             out.verdict = Some(raw);
@@ -170,12 +158,12 @@ pub async fn analyze(
             input.push(feedback(json!({ "problems": problems })));
             continue;
         }
-        match without_problems(&raw, &problems) {
+        match without_problems(&raw, &ids, &problems) {
             Some(v) => {
                 out.status = "partial";
                 out.verdict = Some(v);
             }
-            None => out.error = Some("the balance itself failed the checks".into()),
+            None => out.error = Some("the conclusion itself failed the checks".into()),
         }
         break;
     }
@@ -183,40 +171,12 @@ pub async fn analyze(
         out.error = Some(format!("no answer within {MAX_TURNS} turns"));
     }
 
-    let mut citations: Vec<(i64, &str)> = Vec::new();
-    if let Some(v) = &out.verdict {
-        for (side, points) in [
-            ("balance", std::slice::from_ref(&v.balance)),
-            ("supports", &v.supports[..]),
-            ("contradicts", &v.contradicts[..]),
-        ] {
-            for p in points {
-                citations.extend(p.claim_ids.iter().map(|id| (*id, side)));
-            }
-        }
-        let rows = store
-            .claim_rows(&citations.iter().map(|(id, _)| *id).collect::<Vec<_>>())
-            .await?;
-        let by_id: HashMap<i64, &ClaimRow> = rows.iter().map(|r| (r.id, r)).collect();
-        let side = |s: &str| {
-            let mut ids: Vec<i64> = citations
-                .iter()
-                .filter(|(_, x)| *x == s)
-                .map(|(id, _)| *id)
-                .collect();
-            ids.sort_unstable();
-            ids.dedup();
-            strength(
-                ids.iter()
-                    .filter_map(|id| by_id.get(id))
-                    .map(|c| evidence(c)),
-            )
-        };
-        out.strength = Some(Sides {
-            supports: side("supports"),
-            contradicts: side("contradicts"),
-        });
-    }
+    let citations: Vec<(i64, Option<i64>)> = out
+        .verdict
+        .iter()
+        .flat_map(RawVerdict::points)
+        .flat_map(|(answers, p)| p.claim_ids.iter().map(move |id| (*id, answers)))
+        .collect();
     out.analysis = store
         .save_analysis(&NewAnalysis {
             company: company.id,
@@ -225,7 +185,8 @@ pub async fn analyze(
             status: out.status,
             verdict: out.verdict.as_ref().map(|v| json!(v)),
             problems: json!(out.problems),
-            strength: out.strength.as_ref().map(|s| json!(s)),
+            subquestions: &ids,
+            strength: Some(json!(subquestions)),
             model_calls: &calls,
             tool_calls: out.tool_calls as i32,
             error: out.error.as_deref(),
@@ -254,21 +215,14 @@ fn remember(answer: &Value, shown: &mut HashMap<i64, Citable>) {
         ) else {
             continue;
         };
-        shown.insert(id, Citable::new(statement, quote, c["value"].as_f64()));
-    }
-}
-
-fn evidence(c: &ClaimRow) -> Evidence<'_> {
-    let t = ClaimType::parse(&c.claim_type).unwrap_or(ClaimType::Rumor);
-    Evidence {
-        site: c.site.as_deref().unwrap_or(&c.url),
-        primary: c.own_report
-            || matches!(
-                c.source_kind.as_str(),
-                "filing" | "annual_report" | "proxy_statement"
-            ),
-        weak: matches!(t, ClaimType::Opinion | ClaimType::Rumor),
-        stale: is_stale(t, c.published, Utc::now()),
+        let mut citable = Citable::new(statement, quote, c["value"].as_f64());
+        citable.against = c["against"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+            .collect();
+        shown.insert(id, citable);
     }
 }
 
@@ -276,12 +230,10 @@ fn evidence(c: &ClaimRow) -> Evidence<'_> {
 pub async fn report(
     store: &Store,
     company: &CompanyRow,
+    subquestions: &[Subquestion],
     outcomes: &[(String, Outcome)],
 ) -> Result<String> {
-    let mut md = format!(
-        "# {}: the open questions, for and against\n\n",
-        company.name
-    );
+    let mut md = format!("# {}: the open questions\n\n", company.name);
     let mut cited: Vec<i64> = Vec::new();
     for (question, o) in outcomes {
         writeln!(md, "## Q{}. {question}\n", o.question)?;
@@ -301,33 +253,24 @@ pub async fn report(
         };
         writeln!(
             md,
-            "**Balance.** {} {}\n",
-            v.balance.text,
-            cite(&v.balance.claim_ids)
+            "{} {}\n",
+            v.conclusion.text,
+            cite(&v.conclusion.claim_ids)
         )?;
-        if let Some(s) = &o.strength {
+        for a in &v.answers {
+            let Some(s) = subquestions.iter().find(|s| s.id == a.subquestion_id) else {
+                continue;
+            };
+            let e = &s.evidence;
             writeln!(
                 md,
-                "| Evidence | claims | sources | primary | opinion or rumour | stale |\n|---|---|---|---|---|---|"
+                "### {}\n\n*{} facts reported {} times on {} sites, {} in the company's own reports, {} opinion or rumour, {} stale*\n",
+                s.text, e.facts, e.claims, e.sites, e.primary, e.weak, e.stale
             )?;
-            for (name, x) in [
-                ("For the worry", &s.supports),
-                ("Against it", &s.contradicts),
-            ] {
-                writeln!(
-                    md,
-                    "| {name} | {} | {} | {} | {} | {} |",
-                    x.claims, x.sites, x.primary, x.weak, x.stale
-                )?;
+            if a.points.is_empty() {
+                md.push_str("- (nothing found)\n");
             }
-            md.push('\n');
-        }
-        for (name, points) in [("For", &v.supports), ("Against", &v.contradicts)] {
-            writeln!(md, "**{name}**\n")?;
-            if points.is_empty() {
-                md.push_str("- (none found)\n");
-            }
-            for p in points.iter() {
+            for p in &a.points {
                 writeln!(md, "- {} {}", p.text, cite(&p.claim_ids))?;
             }
             md.push('\n');
@@ -352,12 +295,7 @@ pub async fn report(
             "*{} · {} tool calls · {check}*\n",
             o.status, o.tool_calls
         )?;
-        for p in std::iter::once(&v.balance)
-            .chain(&v.supports)
-            .chain(&v.contradicts)
-        {
-            cited.extend(&p.claim_ids);
-        }
+        cited.extend(v.points().flat_map(|(_, p)| &p.claim_ids));
     }
     cited.sort_unstable();
     cited.dedup();
@@ -372,7 +310,11 @@ pub async fn report(
             c.published
                 .map(|d| d.date_naive().to_string())
                 .unwrap_or_else(|| "undated".into()),
-            if c.own_report { ", company filing" } else { "" },
+            if c.own_report {
+                ", the company's own report"
+            } else {
+                ""
+            },
             c.quote.replace('\n', " "),
             c.url
         )?;

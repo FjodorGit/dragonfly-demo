@@ -131,16 +131,6 @@ pub async fn compare(store: &Store, runs: &[ExtractionRunId]) -> Result<String> 
             }),
         ),
         (
-            "on an open question",
-            Box::new(|r: &Run| {
-                r.claims
-                    .iter()
-                    .filter(|c| c.rejection.is_none() && !c.questions.is_empty())
-                    .count()
-                    .to_string()
-            }),
-        ),
-        (
             "claim types",
             Box::new(|r: &Run| {
                 let mut by: BTreeMap<&str, usize> = BTreeMap::new();
@@ -440,9 +430,6 @@ fn claim(h: &mut String, c: &RunClaim) -> std::fmt::Result {
     }
     for t in &c.topics {
         write!(h, "<span class=topic>{}</span>", esc(t))?;
-    }
-    for q in &c.questions {
-        write!(h, "<span class=q>{}</span>", esc(q))?;
     }
     if let Some(r) = &c.rejection {
         write!(h, "<span class=why>rejected: {}</span>", esc(r))?;

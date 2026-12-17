@@ -204,6 +204,28 @@ impl Store {
         .await
     }
 
+    /// The newest decision of each kind: kind, model (None when code decided), time.
+    pub async fn latest_decisions(
+        &self,
+        company: CompanyId,
+        kinds: &[&str],
+    ) -> sqlx::Result<Vec<(String, Option<String>, DateTime<Utc>)>> {
+        let rows = sqlx::query!(
+            r#"select distinct on (d.kind) d.kind, m.model as "model?", d.created_at
+             from decision d left join model_call m on m.id = d.model_call_id
+             where d.company_id = $1 and d.kind = any($2)
+             order by d.kind, d.id desc"#,
+            company,
+            kinds as &[&str],
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.kind, r.model, r.created_at))
+            .collect())
+    }
+
     pub async fn save_decision(&self, d: &DecisionLog<'_>) -> sqlx::Result<i64> {
         sqlx::query_scalar!(
             "insert into decision (kind, company_id, model_call_id, inputs, outcome, reason, rule_version)

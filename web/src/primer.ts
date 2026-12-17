@@ -1,12 +1,14 @@
 export type Claim = {
   id: number
+  fact: number
+  own_report: boolean
   statement: string
   quote: string
   attributed_to: string
   value: number | null
   scale: string | null
   unit: string | null
-  site: string | null
+  site: string
   publisher: string | null
   form: string | null
   title: string | null
@@ -16,38 +18,37 @@ export type Claim = {
 
 export type Point = { text: string; claim_ids: number[] }
 
-export type Strength = {
-  claims: number
-  sites: number
-  primary: number
-  weak: number
-  stale: number
-}
+/** Said once, however many claims report it; `sites` is how many sites carry it. */
+export type Fact = { statement: string; claim_ids: number[]; sites: number; own_report: boolean }
 
+/** Each passage opens with the point that the rest of it supports. */
 export type Answer = {
   at: string
   partial: boolean
-  balance: Point
-  supports: Point[]
-  contradicts: Point[]
+  conclusion: Point
+  passages: Point[][]
+  unanswered: string[]
   gaps: string[]
-  strength: { supports: Strength; contradicts: Strength } | null
 }
 
+/** `facts` has the most reported first. */
 export type Question = {
   id: number
   text: string
   proposed: boolean
   reason: string | null
+  facts: number[]
+  sites: number
   answer: Answer | null
 }
 
-export type Primer = {
+export type Ledger = { facts: Record<string, Fact>; claims: Record<string, Claim> }
+
+export type Primer = Ledger & {
   name: string
   reading: { documents: number; sites: number; claims: number; newest: string | null }
-  headline: { claim_id: number; caption: string; why: string } | null
+  figures: { claim_id: number; caption: string; why: string }[]
   questions: Question[]
-  claims: Record<string, Claim>
 }
 
 export type CompanyLink = { id: number; name: string; ticker: string | null }
@@ -77,13 +78,13 @@ export const count = (n: number, one: string, many = `${one}s`) =>
 
 export const date = (iso: string) => day.format(new Date(iso))
 
-/** The figure as set in large type, and the words that follow it. */
-export function figure(c: Claim): [string, string] {
-  const value = number.format(c.value ?? 0)
+export function figure(c: Claim): string {
+  const value = number.format(Math.abs(c.value ?? 0))
+  const sign = (c.value ?? 0) < 0 ? "−" : ""
   const scale = c.scale && c.scale !== "one" ? c.scale : ""
-  if (c.unit === "%") return [`${value}%`, ""]
-  if (c.unit?.startsWith("USD")) return [`$${value}`, `${scale}${c.unit.slice(3)}`.trim()]
-  return [value, [scale, c.unit].filter(Boolean).join(" ")]
+  if (c.unit === "%") return `${sign}${value}%`
+  if (c.unit?.startsWith("USD")) return `${sign}$${value} ${scale}${c.unit.slice(3)}`.trim()
+  return [sign + value, scale, c.unit].filter(Boolean).join(" ")
 }
 
 /** The first sentence, and the rest. */
@@ -107,7 +108,7 @@ const FORMS: Record<string, string> = {
 
 export function sourceName(c: Claim): string {
   if (c.form) return `${FORMS[c.form] ?? "Filing"} (${c.form})`
-  return c.publisher ?? c.site ?? "Source"
+  return c.publisher ?? c.site
 }
 
 /** Cited claims grouped by the document they come from, in citation order. */

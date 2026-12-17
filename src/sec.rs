@@ -13,6 +13,7 @@ use crate::store::document::{NewDocument, NewPeer, Person};
 use crate::store::model::DecisionLog;
 use crate::store::{CompanyId, Store};
 
+pub const TASK: &str = "sec_people_peers";
 const RULE_VERSION: &str = "sec_people_peers/1";
 /// People who filed no ownership report for this long are treated as gone.
 const INSIDER_WINDOW: Days = Days::new(730);
@@ -96,7 +97,7 @@ pub async fn refresh(store: &Store, edgar: &Edgar, company: CompanyId) -> Result
 
     store
         .save_decision(&DecisionLog {
-            kind: "sec_people_peers",
+            kind: TASK,
             company: Some(company),
             model_call: None,
             inputs: json!({ "cik": cik, "insiders_since": since }),

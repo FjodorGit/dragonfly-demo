@@ -7,13 +7,14 @@ use serde_json::{Value, json};
 use super::openai::{Call, OpenAi, Request, Schema};
 
 pub const TASK: &str = "select_entities";
-pub const RULE_VERSION: &str = "select_entities/1";
+pub const RULE_VERSION: &str = "select_entities/2";
 const MAX_OUTPUT_TOKENS: u32 = 8000;
 const MAX_ENUM_VALUES: usize = 900;
 
 const INSTRUCTIONS: &str = "\
 You help an equity analyst follow one company. You receive the company name, its open \
-questions and a list of related entities (products, subsidiaries, executives) from Wikidata. \
+questions and a list of related entities (products, subsidiaries, executives, \
+competitors, partners) from Wikidata, SEC filings and earlier proposals. \
 Choose the entities whose news, filings and discussion are most likely to carry evidence \
 for or against the open questions, or to move the company's business materially.
 
@@ -27,7 +28,7 @@ joining two terms with \" + \": both must appear, not necessarily together \
 - question_ids: the open questions the entity bears on; empty if none.
 - proposals: up to 10 important entities missing from the list: current products, \
 subsidiaries and executives the list lacks, and competitors and partners that matter for the \
-open questions. Use their common name. The list comes from Wikidata and can be incomplete or \
+open questions. Use their common name. The Wikidata part can be outdated, incomplete or \
 contain generic categories (\"software\"); never pick generic categories.
 - reason: one short sentence.
 

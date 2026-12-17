@@ -44,6 +44,9 @@ pub enum ModelError {
     Schema(String),
 }
 
+const MAX_ATTEMPTS: u32 = 4;
+const MAX_WAIT: Duration = Duration::from_secs(60);
+
 const OUT_OF_CREDIT: &[&str] = &["insufficient_quota", "credit_balance_exhausted"];
 
 impl ModelError {
@@ -94,7 +97,7 @@ impl OpenAi {
         let local = base.is_some();
         let base = base.unwrap_or_else(|| OPENAI_BASE.into());
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(if local { 900 } else { 120 }))
+            .timeout(Duration::from_secs(if local { 900 } else { 300 }))
             .build()?;
         Ok(OpenAi {
             client,
@@ -152,24 +155,32 @@ impl OpenAi {
 }
 
 impl OpenAi {
-    /// Posts a body, retrying once on rate limits and server errors.
+    /// Posts a body, retrying rate limits and server errors with growing waits.
     async fn send(&self, body: &Value) -> Result<(reqwest::StatusCode, String), reqwest::Error> {
-        let mut retried = false;
+        let mut attempt = 0;
         loop {
+            attempt += 1;
             let mut post = self.client.post(&self.url).json(body);
             if let Some(key) = &self.api_key {
                 post = post.bearer_auth(key);
             }
             let resp = post.send().await?;
             let status = resp.status();
+            let asked = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok()?.parse().ok())
+                .map(Duration::from_secs);
             let text = resp.text().await?;
             // An exhausted quota also answers 429 but won't recover in seconds.
             let quota = OUT_OF_CREDIT.iter().any(|c| text.contains(c));
             let retryable = (status.as_u16() == 429 && !quota) || status.is_server_error();
-            if retryable && !retried {
-                tracing::warn!(%status, "openai request failed, retrying");
-                retried = true;
-                tokio::time::sleep(Duration::from_secs(5)).await;
+            if retryable && attempt < MAX_ATTEMPTS {
+                let wait = asked
+                    .unwrap_or(Duration::from_secs(5 * 2u64.pow(attempt - 1)))
+                    .min(MAX_WAIT);
+                tracing::warn!(%status, ?wait, "openai request failed, retrying");
+                tokio::time::sleep(wait).await;
                 continue;
             }
             return Ok((status, text));

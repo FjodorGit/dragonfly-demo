@@ -1,6 +1,6 @@
-//! An analyst's verdict on one open question: the case for and against, each point resting on
-//! cited claims. Code checks every citation and figure, and measures how strong each side's
-//! evidence is; the model only argues.
+//! An analyst's verdict on one open question: an answer to each of its subquestions, then a
+//! conclusion, all resting on cited claims. Code checks every citation and figure, and measures
+//! how much evidence there is; the model only writes.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -8,22 +8,38 @@ use serde::{Deserialize, Serialize};
 
 use crate::claims::numbers;
 
-pub const RULE_VERSION: &str = "verdict/1";
-pub const MAX_POINTS: usize = 6;
+pub const RULE_VERSION: &str = "verdict/5";
+/// Per subquestion.
+pub const MAX_POINTS: usize = 4;
 pub const MAX_POINT_CHARS: usize = 600;
 pub const MAX_GAPS: usize = 5;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct RawVerdict {
     pub question_id: i64,
-    /// Where the evidence leans and how strongly; never buy or sell.
-    pub balance: Point,
-    /// Evidence that makes the worry or premise in the question more likely.
-    pub supports: Vec<Point>,
-    /// Evidence that makes it less likely.
-    pub contradicts: Vec<Point>,
+    pub answers: Vec<Answer>,
+    /// The answer to the question as a whole; never buy or sell.
+    pub conclusion: Point,
     /// Missing or stale evidence that would change the answer.
     pub gaps: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Answer {
+    pub subquestion_id: i64,
+    /// The answer, a few sentences each with their own sources.
+    pub points: Vec<Point>,
+}
+
+impl RawVerdict {
+    /// Every point with the subquestion it answers; None for the conclusion.
+    pub fn points(&self) -> impl Iterator<Item = (Option<i64>, &Point)> {
+        let answers = self
+            .answers
+            .iter()
+            .flat_map(|a| a.points.iter().map(move |p| (Some(a.subquestion_id), p)));
+        answers.chain(std::iter::once((None, &self.conclusion)))
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -35,6 +51,9 @@ pub struct Point {
 /// What a point may cite: a claim the agent was shown, with the numbers it states.
 pub struct Citable {
     pub numbers: Vec<f64>,
+    /// If its figure was replaced or is disputed: claims with the other figure, one of which must
+    /// be cited along.
+    pub against: Vec<i64>,
 }
 
 impl Citable {
@@ -42,20 +61,29 @@ impl Citable {
         let mut numbers = numbers(statement);
         numbers.extend(crate::claims::numbers(quote));
         numbers.extend(value);
-        Citable { numbers }
+        Citable {
+            numbers,
+            against: Vec::new(),
+        }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Problem {
-    /// `balance`, `supports[2]`, `contradicts[0]`.
+    /// `conclusion`, `12[2]` for the third point on subquestion 12.
     pub at: String,
     pub reason: String,
 }
 
 /// Every problem with the verdict: a point that cites nothing, a claim the agent was not shown,
-/// a figure no cited claim states, a point too long, or too many points.
-pub fn check(v: &RawVerdict, question: i64, shown: &HashMap<i64, Citable>) -> Vec<Problem> {
+/// a replaced or disputed figure without the other one, a figure no cited claim states, a point too long, too many points, or a subquestion missing,
+/// repeated or unknown.
+pub fn check(
+    v: &RawVerdict,
+    question: i64,
+    subquestions: &[i64],
+    shown: &HashMap<i64, Citable>,
+) -> Vec<Problem> {
     let mut out = Vec::new();
     if v.question_id != question {
         out.push(Problem {
@@ -88,6 +116,19 @@ pub fn check(v: &RawVerdict, question: i64, shown: &HashMap<i64, Citable>) -> Ve
                 reason: format!("longer than {MAX_POINT_CHARS} characters"),
             });
         }
+        for id in &p.claim_ids {
+            let against = shown.get(id).map_or(&[][..], |c| &c.against);
+            if !against.is_empty() && !against.iter().any(|a| p.claim_ids.contains(a)) {
+                let against: Vec<String> = against.iter().map(i64::to_string).collect();
+                out.push(Problem {
+                    at: at.clone(),
+                    reason: format!(
+                        "the figure in claim {id} is contested (see its figure_note); give the other figure too and cite one of {}",
+                        against.join(", ")
+                    ),
+                });
+            }
+        }
         let stated: Vec<f64> = p
             .claim_ids
             .iter()
@@ -102,17 +143,31 @@ pub fn check(v: &RawVerdict, question: i64, shown: &HashMap<i64, Citable>) -> Ve
             });
         }
     };
-    point("balance".into(), &v.balance);
-    for (side, points) in [("supports", &v.supports), ("contradicts", &v.contradicts)] {
-        for (i, p) in points.iter().enumerate() {
-            point(format!("{side}[{i}]"), p);
+    for a in &v.answers {
+        for (i, p) in a.points.iter().enumerate() {
+            point(at(a.subquestion_id, i), p);
         }
     }
-    for (side, points) in [("supports", &v.supports), ("contradicts", &v.contradicts)] {
-        if points.len() > MAX_POINTS {
+    point("conclusion".into(), &v.conclusion);
+    for a in &v.answers {
+        let reason = if !subquestions.contains(&a.subquestion_id) {
+            "not a subquestion of this question".into()
+        } else if a.points.len() > MAX_POINTS {
+            format!("more than {MAX_POINTS} points")
+        } else {
+            continue;
+        };
+        out.push(Problem {
+            at: a.subquestion_id.to_string(),
+            reason,
+        });
+    }
+    for id in subquestions {
+        let n = v.answers.iter().filter(|a| a.subquestion_id == *id).count();
+        if n != 1 {
             out.push(Problem {
-                at: side.into(),
-                reason: format!("more than {MAX_POINTS} points"),
+                at: id.to_string(),
+                reason: if n == 0 { "missing" } else { "more than once" }.into(),
             });
         }
     }
@@ -125,26 +180,37 @@ pub fn check(v: &RawVerdict, question: i64, shown: &HashMap<i64, Citable>) -> Ve
     out
 }
 
-/// The verdict without the points that have problems; None if the balance itself has one.
-pub fn without_problems(v: &RawVerdict, problems: &[Problem]) -> Option<RawVerdict> {
+fn at(subquestion: i64, point: usize) -> String {
+    format!("{subquestion}[{point}]")
+}
+
+/// The verdict without the points that have problems, each subquestion once; None if the
+/// conclusion itself has one.
+pub fn without_problems(
+    v: &RawVerdict,
+    subquestions: &[i64],
+    problems: &[Problem],
+) -> Option<RawVerdict> {
     let bad = |at: String| problems.iter().any(|p| p.at == at);
-    if bad("balance".into()) || bad("question_id".into()) {
+    if bad("conclusion".into()) || bad("question_id".into()) {
         return None;
     }
-    let keep = |side: &str, points: &[Point]| -> Vec<Point> {
-        points
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !bad(format!("{side}[{i}]")))
-            .map(|(_, p)| p.clone())
-            .take(MAX_POINTS)
-            .collect()
-    };
+    let answers = subquestions.iter().map(|id| {
+        let given = v.answers.iter().find(|a| a.subquestion_id == *id);
+        let points = given.map_or(&[][..], |a| &a.points).iter().enumerate();
+        Answer {
+            subquestion_id: *id,
+            points: points
+                .filter(|(i, _)| !bad(at(*id, *i)))
+                .map(|(_, p)| p.clone())
+                .take(MAX_POINTS)
+                .collect(),
+        }
+    });
     Some(RawVerdict {
         question_id: v.question_id,
-        balance: v.balance.clone(),
-        supports: keep("supports", &v.supports),
-        contradicts: keep("contradicts", &v.contradicts),
+        answers: answers.collect(),
+        conclusion: v.conclusion.clone(),
         gaps: v.gaps.iter().take(MAX_GAPS).cloned().collect(),
     })
 }
@@ -215,37 +281,47 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
 }
 
-/// How strong one side's evidence is, measured by code from the claims it cites.
+/// How much evidence there is, measured by code: a fact repeated in ten articles counts once.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Strength {
+    pub facts: usize,
+    /// Times the facts were reported.
     pub claims: usize,
     pub sites: usize,
-    /// Filings, and the company's own reports.
+    /// Facts in the company's own reports.
     pub primary: usize,
-    /// Opinions and rumours.
+    /// Facts known only as opinion or rumour.
     pub weak: usize,
+    /// Facts without a recent claim.
     pub stale: usize,
 }
 
-/// One cited claim, as `strength` needs it.
+/// One claim, as `strength` needs it.
 pub struct Evidence<'a> {
+    pub fact: i64,
     pub site: &'a str,
     pub primary: bool,
     pub weak: bool,
     pub stale: bool,
 }
 
-pub fn strength<'a>(cited: impl IntoIterator<Item = Evidence<'a>>) -> Strength {
+pub fn strength<'a>(claims: impl IntoIterator<Item = Evidence<'a>>) -> Strength {
     let mut s = Strength::default();
     let mut sites = BTreeSet::new();
-    for e in cited {
+    let mut facts: HashMap<i64, (bool, bool, bool)> = HashMap::new();
+    for e in claims {
         s.claims += 1;
         sites.insert(e.site);
-        s.primary += usize::from(e.primary);
-        s.weak += usize::from(e.weak);
-        s.stale += usize::from(e.stale);
+        let f = facts.entry(e.fact).or_insert((false, true, true));
+        *f = (f.0 || e.primary, f.1 && e.weak, f.2 && e.stale);
     }
+    s.facts = facts.len();
     s.sites = sites.len();
+    for (primary, weak, stale) in facts.into_values() {
+        s.primary += usize::from(primary);
+        s.weak += usize::from(weak);
+        s.stale += usize::from(stale);
+    }
     s
 }
 
@@ -281,18 +357,14 @@ mod tests {
         }
     }
 
-    fn verdict(supports: Vec<Point>) -> RawVerdict {
+    fn verdict(points: Vec<Point>) -> RawVerdict {
         RawVerdict {
             question_id: 2,
-            balance: p(
-                "The evidence leans toward real but limited dependence.",
-                &[2],
-            ),
-            supports,
-            contradicts: vec![p(
-                "Azure grew 48% in the September 2026 quarter, per three sources.",
-                &[1],
-            )],
+            answers: vec![Answer {
+                subquestion_id: 7,
+                points,
+            }],
+            conclusion: p("Dependence is real but limited.", &[2]),
             gaps: vec![],
         }
     }
@@ -305,22 +377,22 @@ mod tests {
             p("Two analysts disagree.", &[]),
             p("A filing says so.", &[99]),
         ]);
-        let problems = check(&v, 2, &shown());
+        let problems = check(&v, 2, &[7, 8], &shown());
         let at: Vec<&str> = problems.iter().map(|p| p.at.as_str()).collect();
-        assert_eq!(at, vec!["supports[1]", "supports[2]", "supports[3]"]);
+        assert_eq!(at, vec!["7[1]", "7[2]", "7[3]", "8"]);
         assert!(problems[0].reason.contains("12"));
-        let kept = without_problems(&v, &problems).unwrap();
-        assert_eq!(kept.supports.len(), 1);
-        assert_eq!(kept.contradicts.len(), 1);
+        let kept = without_problems(&v, &[7, 8], &problems).unwrap();
+        let points: Vec<usize> = kept.answers.iter().map(|a| a.points.len()).collect();
+        assert_eq!(points, vec![1, 0]);
     }
 
     #[test]
-    fn a_bad_balance_or_question_sinks_the_verdict() {
+    fn a_bad_conclusion_or_question_sinks_the_verdict() {
         let mut v = verdict(vec![]);
-        v.balance.claim_ids = vec![];
-        assert!(without_problems(&v, &check(&v, 2, &shown())).is_none());
+        v.conclusion.claim_ids = vec![];
+        assert!(without_problems(&v, &[7], &check(&v, 2, &[7], &shown())).is_none());
         let v = verdict(vec![]);
-        assert!(without_problems(&v, &check(&v, 3, &shown())).is_none());
+        assert!(without_problems(&v, &[7], &check(&v, 3, &[7], &shown())).is_none());
     }
 
     #[test]
@@ -331,27 +403,40 @@ mod tests {
     }
 
     #[test]
-    fn strength_counts_sources_not_claims() {
-        let e = |site, primary, weak| Evidence {
+    fn strength_counts_facts_not_claims() {
+        let e = |fact, site, primary, weak| Evidence {
+            fact,
             site,
             primary,
             weak,
             stale: false,
         };
         let s = strength([
-            e("sec.gov", true, false),
-            e("sec.gov", true, false),
-            e("x.com", false, true),
+            e(1, "sec.gov", true, false),
+            e(1, "x.com", false, true),
+            e(2, "x.com", false, true),
         ]);
         assert_eq!(
             s,
             Strength {
+                facts: 2,
                 claims: 3,
                 sites: 2,
-                primary: 2,
+                primary: 1,
                 weak: 1,
                 stale: 0
             }
         );
+    }
+
+    #[test]
+    fn a_contested_figure_needs_the_other_one() {
+        let mut shown = shown();
+        shown.get_mut(&1).unwrap().against = vec![2, 3];
+        let v = verdict(vec![p("Azure grew 48%.", &[1]), p("It grew 48%.", &[1, 2])]);
+        let problems = check(&v, 2, &[7], &shown);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].at, "7[0]");
+        assert!(problems[0].reason.contains("2, 3"));
     }
 }

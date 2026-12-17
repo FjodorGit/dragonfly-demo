@@ -1,13 +1,14 @@
-//! The one figure that opens a primer. A model ranks stored claims by how much they would
-//! surprise the reader; code shows the first whose figure and caption the source bears out.
+//! The few figures that open a primer. A model ranks stored claims by how much they would
+//! surprise the reader; code keeps those whose figure and caption the source bears out.
 
 use serde::{Deserialize, Serialize};
 
-use crate::claims::numbers;
+use crate::claims::{numbers, states};
 use crate::verdict::unsupported;
 
-pub const RULE_VERSION: &str = "headline/1";
+pub const RULE_VERSION: &str = "headline/3";
 pub const MAX_CAPTION_CHARS: usize = 160;
+pub const MAX_FIGURES: usize = 3;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RawPicks {
@@ -36,27 +37,33 @@ pub struct Rejected {
     pub reason: String,
 }
 
-/// The first pick without a problem, and why the ones before it were passed over.
-pub fn decide(raw: &RawPicks, offers: &[Offer]) -> (Option<Pick>, Vec<Rejected>) {
+/// The picks without a problem, best first and one per claim, and why the others were dropped.
+pub fn decide(raw: &RawPicks, offers: &[Offer]) -> (Vec<Pick>, Vec<Rejected>) {
+    let mut kept: Vec<Pick> = Vec::new();
     let mut rejected = Vec::new();
     for p in &raw.picks {
-        match problem(p, offers) {
-            None => return (Some(p.clone()), rejected),
+        let reason = if kept.iter().any(|k| k.claim_id == p.claim_id) {
+            Some("picked twice".into())
+        } else {
+            problem(p, offers)
+        };
+        match reason {
+            None => kept.push(p.clone()),
             Some(reason) => rejected.push(Rejected {
                 claim_id: p.claim_id,
                 reason,
             }),
         }
     }
-    (None, rejected)
+    kept.truncate(MAX_FIGURES);
+    (kept, rejected)
 }
 
 fn problem(p: &Pick, offers: &[Offer]) -> Option<String> {
     let Some(o) = offers.iter().find(|o| o.id == p.claim_id) else {
         return Some("not an offered claim".into());
     };
-    let quoted = numbers(&o.quote);
-    if !quoted.contains(&o.value) {
+    if !states(&o.quote, o.value) {
         return Some("the quote does not state the figure".into());
     }
     if p.caption.trim().is_empty() || p.caption.chars().count() > MAX_CAPTION_CHARS {
@@ -65,7 +72,7 @@ fn problem(p: &Pick, offers: &[Offer]) -> Option<String> {
         ));
     }
     let mut stated = numbers(&o.statement);
-    stated.extend(quoted);
+    stated.extend(numbers(&o.quote));
     let bad = unsupported(&p.caption, &stated);
     (!bad.is_empty()).then(|| format!("figures the claim does not state: {}", bad.join(", ")))
 }
@@ -83,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_pick_its_source_bears_out_wins() {
+    fn only_picks_their_source_bears_out_are_kept() {
         let offers = [
             Offer {
                 id: 1,
@@ -104,11 +111,12 @@ mod tests {
                 pick(2, "a figure the quote lacks"),
                 pick(1, "up 70% in a year"),
                 pick(1, "in leases of up to 20 years, not yet begun"),
+                pick(1, "in leases, again"),
             ],
         };
-        let (chosen, rejected) = decide(&raw, &offers);
-        assert_eq!(chosen, Some(raw.picks[3].clone()));
-        assert_eq!(rejected.len(), 3);
+        let (kept, rejected) = decide(&raw, &offers);
+        assert_eq!(kept, vec![raw.picks[3].clone()]);
+        assert_eq!(rejected.len(), 4);
         assert!(rejected[2].reason.contains("70"));
     }
 }

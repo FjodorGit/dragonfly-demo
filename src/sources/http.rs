@@ -1,3 +1,4 @@
+use domain::lead::Lead;
 use std::time::Duration;
 
 use reqwest::{RequestBuilder, StatusCode, header};
@@ -37,6 +38,22 @@ pub type Result<T> = std::result::Result<T, SourceError>;
 pub struct Page {
     pub url: String,
     pub body: String,
+}
+
+/// What a search returned, and what it had to leave out, in words.
+#[derive(Debug, Default)]
+pub struct Found {
+    pub leads: Vec<Lead>,
+    pub missed: Option<String>,
+}
+
+impl From<Vec<Lead>> for Found {
+    fn from(leads: Vec<Lead>) -> Self {
+        Found {
+            leads,
+            missed: None,
+        }
+    }
 }
 
 /// Shared client. Cheap to clone. Identifies us to every API with one User-Agent.

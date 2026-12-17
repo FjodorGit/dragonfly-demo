@@ -9,7 +9,7 @@ use domain::lead::{EntryPoint, Lead, Query, site_of};
 use serde::Deserialize;
 use url::Url;
 
-use super::http::{Http, Pacer, Page, Result, SourceError};
+use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 
 const SEARCH_URL: &str = "https://news.google.com/rss/search";
 /// A response with this many items was probably cut off.
@@ -32,21 +32,26 @@ impl GoogleNews {
         }
     }
 
-    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
+    pub async fn search(&self, query: &Query, pages: &mut Vec<Page>) -> Result<Found> {
         let terms = query.quoted_terms();
         let Some(since) = query.since else {
-            return self.fetch(&terms, pages).await;
+            return Ok(self.fetch(&terms, pages).await?.into());
         };
         let now = Utc::now();
         let range = DayRange::covering(since, now);
         let filter = hours_filter(since, now).unwrap_or_else(|| range.filter());
         let mut leads = self.fetch(&format!("{terms} {filter}"), pages).await?;
-        if leads.len() < FULL || query.limit <= FULL {
-            return Ok(leads);
+        if leads.len() < FULL {
+            return Ok(leads.into());
+        }
+        let week = range.last_days(MAX_SPLIT_DAYS);
+        let mut missed = Vec::new();
+        if week.start > range.start {
+            missed.push(format!("most results before {}", week.start));
         }
 
         let mut seen: HashSet<Url> = leads.iter().map(|l| l.url.clone()).collect();
-        let mut todo = range.last_days(MAX_SPLIT_DAYS).split();
+        let mut todo = week.split();
         while let Some(range) = todo.pop() {
             let found = self
                 .fetch(&format!("{terms} {}", range.filter()), pages)
@@ -55,12 +60,15 @@ impl GoogleNews {
                 if range.days() > 1 {
                     todo.extend(range.split());
                 } else {
-                    tracing::warn!(phrase = %query.phrase, day = %range.start, "more Google News results than one day's search returns");
+                    missed.push(format!("more than {FULL} results on {}", range.start));
                 }
             }
             leads.extend(found.into_iter().filter(|l| seen.insert(l.url.clone())));
         }
-        Ok(leads)
+        Ok(Found {
+            leads,
+            missed: (!missed.is_empty()).then(|| missed.join("; ")),
+        })
     }
 
     async fn fetch(&self, q: &str, pages: &mut Vec<Page>) -> Result<Vec<Lead>> {
@@ -271,7 +279,7 @@ mod tests {
             limit: 1000,
         };
         let mut pages = Vec::new();
-        let leads = gn.search(&q, &mut pages).await.unwrap();
+        let leads = gn.search(&q, &mut pages).await.unwrap().leads;
         println!("{} leads from {} requests", leads.len(), pages.len());
         assert!(leads.len() > 2 * FULL);
     }
@@ -285,6 +293,12 @@ mod tests {
             since: None,
             limit: 5,
         };
-        assert!(!gn.search(&q, &mut Vec::new()).await.unwrap().is_empty());
+        assert!(
+            !gn.search(&q, &mut Vec::new())
+                .await
+                .unwrap()
+                .leads
+                .is_empty()
+        );
     }
 }

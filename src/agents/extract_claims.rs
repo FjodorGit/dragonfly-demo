@@ -1,8 +1,6 @@
 //! Single model call: read one document's passages and list what it asserts, for code to check.
 
-use domain::claims::{
-    COMPANY_SUBJECT, ClaimType, NEW_METRIC, OTHER_SUBJECT, RawReading, Scale, Stance,
-};
+use domain::claims::{COMPANY_SUBJECT, ClaimType, NEW_METRIC, OTHER_SUBJECT, RawReading, Scale};
 use serde_json::{Value, json};
 
 use super::openai::{Call, OpenAi, Request, Schema};
@@ -24,6 +22,9 @@ the input); prefer those that bear on the questions, then the most material.
 For each claim:
 - statement: one self-contained English sentence saying what is claimed, with who, what and \
 when, so it can be read without the document.
+One claim, one figure: if a sentence gives several results, make several claims. An earlier \
+value of the same figure belongs in the statement of the newest (\"cut to $170 billion from $175 \
+billion\"), not in a claim of its own.
 - quote: the shortest verbatim span of the document text that carries the claim, copied \
 exactly, in the document's language. Never join text across \"[…]\" and never paraphrase.
 - claim_type: result (a reported outcome or figure), guidance (the company's own forecast), \
@@ -34,18 +35,20 @@ or judgement), rumor (unconfirmed, from unnamed sources).
 else; subject_name: the subject as named in the document.
 - attributed_to: who makes the claim: the company, a named person, an analyst firm, the \
 publication itself, or the outlet it cites (\"Reuters, citing people familiar\").
+- stated_on: the date (YYYY-MM-DD) on which that party said it or gave the figure, if the \
+document tells; null if you only know when the document itself appeared. Articles often repeat \
+guidance given weeks earlier (\"on the October 28 call\").
 - figure: null unless the claim states a number. Then: metric_id from metrics, or -1 with \
 new_metric naming a general, reusable metric (\"Azure revenue growth\", not \"Azure growth in \
 Q1 FY27\"); unit (\"USD\", \"%\", \"users\", \"GW\"); value exactly as written in the quote, \
-in digits; scale as written next to it (one, thousand, million, billion, trillion); period \
+in digits, but negative when a growth or change metric went down (\"decreased 3%\" is -3); scale \
+as written next to it or in the table's caption (\"In millions\"): one, thousand, million, \
+billion or trillion; period \
 (\"Q1 FY2027\", \"2026\", \"as of 2026-11-30\"); basis (\"GAAP\", \"constant currency\", \
 \"year over year\") or empty. Numbers written only in words get no figure.
 - topic_ids: existing topics the claim belongs to. new_topic: a new topic only when none fits, \
 named as a durable theme an analyst would track over months (\"AI agent pricing\", \"OpenAI \
 partnership\"), not a single event; otherwise empty.
-- questions: open questions the claim bears on, each with a stance: supports (makes the worry \
-or premise in the question more likely), contradicts (less likely) or informs (relevant, no \
-direction).
 
 summary: one sentence on what the document is about.
 
@@ -149,7 +152,7 @@ pub fn schema(input: &Input<'_>) -> Schema {
                                 "additionalProperties": false,
                                 "required": ["question_id", "relevance", "reason"],
                                 "properties": {
-                                    "question_id": questions.clone(),
+                                    "question_id": questions,
                                     "relevance": { "type": "integer" },
                                     "reason": { "type": "string" },
                                 }
@@ -165,7 +168,7 @@ pub fn schema(input: &Input<'_>) -> Schema {
                         "type": "object",
                         "additionalProperties": false,
                         "required": ["statement", "quote", "claim_type", "subject_id", "subject_name",
-                                     "attributed_to", "figure", "topic_ids", "new_topic", "questions"],
+                                     "attributed_to", "stated_on", "figure", "topic_ids", "new_topic"],
                         "properties": {
                             "statement": { "type": "string" },
                             "quote": { "type": "string" },
@@ -173,21 +176,10 @@ pub fn schema(input: &Input<'_>) -> Schema {
                             "subject_id": subjects,
                             "subject_name": { "type": "string" },
                             "attributed_to": { "type": "string" },
+                            "stated_on": { "type": ["string", "null"] },
                             "figure": { "anyOf": [figure, { "type": "null" }] },
                             "topic_ids": { "type": "array", "items": topics },
                             "new_topic": { "type": "string" },
-                            "questions": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "additionalProperties": false,
-                                    "required": ["question_id", "stance"],
-                                    "properties": {
-                                        "question_id": questions,
-                                        "stance": { "type": "string", "enum": names(Stance::ALL, Stance::as_str) },
-                                    }
-                                }
-                            },
                         }
                     }
                 }
@@ -319,13 +311,12 @@ mod tests {
             "claims": [{
                 "statement": "a", "quote": "b", "claim_type": "result", "subject_id": 0,
                 "subject_name": "", "attributed_to": "x", "topic_ids": [], "new_topic": "",
-                "questions": [{"question_id": 1, "stance": "informs"}],
                 "figure": {"metric_id": -1, "new_metric": "m", "unit": "%", "value": 39,
                            "scale": "one", "period": "", "basis": ""}
             }, {
                 "statement": "a", "quote": "b", "claim_type": "event", "subject_id": -1,
                 "subject_name": "OpenAI", "attributed_to": "x", "topic_ids": [], "new_topic": "",
-                "questions": [], "figure": null
+                "figure": null
             }]
         }))
         .unwrap();

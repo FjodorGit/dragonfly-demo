@@ -1,12 +1,12 @@
 //! Fetched documents and the names passage selection looks for.
 
-use super::{CompanyId, Store};
+use super::{CompanyId, Store, others_forms};
 
 pub struct LeadDocument {
     pub id: i64,
     pub kind: String,
     pub filing_form: Option<String>,
-    /// Filed by the company itself.
+    /// Written by the company itself, not only filed under its name.
     pub own: bool,
     pub filer: Option<String>,
     pub title: Option<String>,
@@ -17,8 +17,9 @@ impl Store {
     /// Documents fetched from the company's leads, oldest first.
     pub async fn lead_documents(&self, company: CompanyId) -> sqlx::Result<Vec<LeadDocument>> {
         let rows = sqlx::query!(
-            r#"select d.id, d.kind, d.filing_form, d.title, d.text, l.filing_filer as "filing_filer?",
-                      coalesce(l.filing_cik = c.cik, d.kind in ('annual_report', 'proxy_statement')) as "own!"
+            r#"select d.id, d.kind, d.filing_form, d.title, d.text, case when regexp_replace(l.filing_form, '/A$', '') <> all($2) then l.filing_filer end as "filing_filer?",
+                      coalesce(l.filing_cik = c.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),
+                             d.kind in ('annual_report', 'proxy_statement')) as "own!"
              from document d
              left join lead l on l.id = d.lead_id
              join company c on c.id = d.company_id
@@ -26,6 +27,7 @@ impl Store {
                and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement')
              order by d.published_at nulls last, d.id"#,
             company,
+            &others_forms(),
         )
         .fetch_all(&self.pool)
         .await?;

@@ -1,10 +1,10 @@
 //! Rules behind the tools agents read the database with: one result envelope, when evidence is
-//! stale, how a result is limited, and how for and against are balanced. No I/O.
+//! stale and how a result is limited. No I/O.
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::Serialize;
 
-use crate::claims::{ClaimType, Stance};
+use crate::claims::ClaimType;
 
 /// Claims one call returns at most.
 pub const MAX_CLAIMS: usize = 20;
@@ -16,7 +16,7 @@ pub const MAX_TEXT_CHARS: usize = 200;
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Ok,
-    /// Data, but a part that was asked for is absent (e.g. no evidence against).
+    /// Data, but a part that was asked for is absent (e.g. a question without evidence).
     Partial,
     /// Data, all of it older than its kind stays current.
     Stale,
@@ -80,35 +80,6 @@ pub fn status(stale: &[bool]) -> Status {
     }
 }
 
-/// Up to `max` items taken in turn by stance (supports, contradicts, informs), each stance in
-/// the order given, so evidence against is never crowded out by evidence for.
-pub fn balance<T: Copy>(items: &[(T, Stance)], max: usize) -> Vec<T> {
-    let by: Vec<Vec<T>> = Stance::ALL
-        .iter()
-        .map(|s| {
-            items
-                .iter()
-                .filter(|(_, x)| x == s)
-                .map(|(i, _)| *i)
-                .collect()
-        })
-        .collect();
-    let mut out = Vec::new();
-    for round in 0.. {
-        if out.len() == max || by.iter().all(|v| v.len() <= round) {
-            break;
-        }
-        for v in &by {
-            if let Some(i) = v.get(round)
-                && out.len() < max
-            {
-                out.push(*i);
-            }
-        }
-    }
-    out
-}
-
 /// Claims from one document beyond the first `per` move behind all others, order otherwise
 /// kept, so one long article does not fill a result.
 pub fn spread<T: Copy, K: Eq + std::hash::Hash>(items: &[(T, K)], per: usize) -> Vec<T> {
@@ -125,24 +96,6 @@ pub fn spread<T: Copy, K: Eq + std::hash::Hash>(items: &[(T, K)], per: usize) ->
     }
     first.extend(rest);
     first
-}
-
-/// A note naming the stances a question search found nothing for, if any.
-pub fn missing_sides(found: &[Stance]) -> Option<String> {
-    let absent: Vec<&str> = [
-        (Stance::Supports, "support"),
-        (Stance::Contradicts, "contradict"),
-    ]
-    .into_iter()
-    .filter(|(s, _)| !found.contains(s))
-    .map(|(_, verb)| verb)
-    .collect();
-    (!absent.is_empty()).then(|| {
-        format!(
-            "no stored claims that {} this question",
-            absent.join(" or ")
-        )
-    })
 }
 
 pub fn date(s: &str) -> Result<DateTime<Utc>, String> {
@@ -174,7 +127,6 @@ pub fn limit(n: Option<i64>, max: usize) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Stance::*;
 
     #[test]
     fn staleness_depends_on_the_kind_of_claim() {
@@ -186,24 +138,6 @@ mod tests {
         assert_eq!(status(&[]), Status::Missing);
         assert_eq!(status(&[true, true]), Status::Stale);
         assert_eq!(status(&[true, false]), Status::Ok);
-    }
-
-    #[test]
-    fn evidence_against_is_not_crowded_out() {
-        let items = [
-            (1, Supports),
-            (2, Supports),
-            (3, Supports),
-            (4, Contradicts),
-            (5, Informs),
-        ];
-        assert_eq!(balance(&items, 3), vec![1, 4, 5]);
-        assert_eq!(balance(&items, 10), vec![1, 4, 5, 2, 3]);
-        assert_eq!(
-            missing_sides(&[Supports, Informs]).unwrap(),
-            "no stored claims that contradict this question"
-        );
-        assert_eq!(missing_sides(&[Supports, Contradicts]), None);
     }
 
     #[test]

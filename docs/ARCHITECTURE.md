@@ -56,7 +56,7 @@ We choose the search infrastructure; the system chooses the sources. These entry
 | Wikidata | Resolve products, people and subsidiaries to improve every other query | Can be outdated; used for search terms, not evidence | Works |
 | EDGAR ticker list and submissions | Resolve the company, list its filings, and always its current reports (see "Primary filings") | SEC registrants only | Works |
 | EDGAR full-text search | What other companies' filings say about it | SEC filings only | Works |
-| GDELT | Broad, worldwide English news with titles and the names each article mentions | Read from the GKG files published every 15 minutes, not the rate-limited API: about 6 MB per file, at most one day back, ranked by mentions and capped at 400 per run | Works |
+| GDELT | Broad, worldwide English news with titles and the names each article mentions | Read from the GKG files published every 15 minutes, not the rate-limited API: about 6 MB per file, eight at once, at most one day back, ranked by mentions and capped at 400 per run | Works |
 | Google News RSS | News by query, with publisher | Links are Google redirects; resolving them needs an undocumented Google API, so leads keep the Google link and are resolved only when followed (see "Resolving Google News") | Works |
 | Hacker News search | Practitioner discussion and links to niche blogs | Mostly technology | Works |
 | Bluesky search | Social media: public posts and the links they share | Noisy; smaller audience than X | Works |
@@ -72,14 +72,17 @@ If one entry point fails, the others continue and we get an alert.
 
 | Command | Does |
 |---|---|
-| `dragonfly add <name> [-q <question>]...` | Whole setup: resolve, SEC officers and peers, people, 10-K profile, default plan, then the model's selection if there are questions. A failed model step is reported and can be rerun alone |
+| `dragonfly add <name> [-q <question>]...` | Whole setup: resolve, then SEC officers and peers alongside the 10-K profile, then people (last, so the executives the 10-K names are merged too), default plan, then the model's selection if there are questions. A failed model step is reported and can be rerun alone |
 | `dragonfly ask <company> <question>` | Add an open question and choose the queries again |
-| `dragonfly run [<company>]` | The scheduled job: ingest, screen, group, resolve, fetch, read documents into claims, and propose open questions. A failing step is reported, the others still run, and the exit code is non-zero |
-| `dragonfly list` | Companies, open questions and pipeline counts |
-| `dragonfly step <step> <company>` | One step alone for development: `sec`, `people`, `profile`, `plan`, `select`, `ingest`, `screen`, `group`, `resolve`, `fetch`, `extract`, `questions`, `analyze`; some model steps take `--dry-run` |
+| `dragonfly run [<company>]` | The scheduled job: ingest, screen, group, resolve, fetch, read documents into claims, group them into facts, compare figures, propose and split questions, link claims, answer the questions whose evidence changed, and pick the opening figures. A failing step is reported, the others still run, and the exit code is non-zero |
+| `dragonfly list` | Companies, open questions, pipeline counts, and when each setup step last ran with which model |
+| `dragonfly step <step> <company>` | One step alone for development: `sec`, `people`, `profile`, `plan`, `select`, `ingest`, `screen`, `group`, `resolve`, `fetch`, `extract`, `questions`, `facts`, `figures`, `split`, `link`, `headline`, `analyze`; some model steps take `--dry-run` |
 | `dragonfly debug resolve\|search\|passages` | Query entry points by hand, or show what a model would read of each document; stores nothing |
+| `dragonfly debug group-sample <company>` | Group a sample of look-alike claims into facts (see "Grouping claims into facts") |
 | `dragonfly debug compare-extract <company>` | Read the top stories' documents with several models and write an HTML comparison (see "Reading documents") |
 
+
+**What a search leaves out:** Bluesky (by time, since its cursor needs an account) and Hacker News are paged up to 500 results and EDGAR full-text search up to 300; Google News returns 100 per search, so a full one is split by day over the last week; GDELT reaches back one day and keeps the 400 articles that name the company most. Whatever is still missed is stored in `entry_run.missed` and printed by `run`.
 
 **Persistence:** `dragonfly add <name>` resolves the company, stores it and its entities, and saves a fixed query set from `domain::plan` (the company everywhere, subsidiaries, products qualified with the company name, top executives; capped per type). `dragonfly run` (or `dragonfly step ingest`) runs every active query from its cursor (last success minus one hour; 30 days on the first run) and stores the raw responses, one `lead` per canonical URL (`domain::canonical`) and a `lead_sighting` per appearance. A failed run keeps its cursor, so the next run retries the same window. An advisory lock prevents overlapping runs, and runs left open by a crash are closed at the next start. The command exits non-zero when an entry point failed on every query. The database keeps its data: schema changes are new numbered files in `migrations/`, applied with `sqlx migrate run`; applied migrations are never edited.
 
@@ -89,7 +92,7 @@ If one entry point fails, the others continue and we get an alert.
 
 **Officers, directors and peers from SEC filings:** no model is involved. `add` (and `step sec <company>`) reads the ownership reports (Forms 3 and 4) filed about the issuer in the last 24 months. They are structured XML with each person's name, officer or director status and current title. That makes them more current than the 10-K or Wikidata, and they also cover companies like Apple whose 10-K defers the officer list to the proxy statement. A person matches an existing entity by surname and compatible first name ("Tim Cook" / "Timothy D. Cook"); once filings name the executives, Wikidata-only executives are treated as former and are not searched. The latest proxy statement's compensation peer group is matched against the SEC ticker list and stored as `peer` entities with their CIK. A peer is a public company of similar size and talent market, not necessarily a product competitor, so peers are context and not search terms. Private competitors (Anthropic, OpenAI) appear in no SEC filing; they come from the open questions or a model's proposal. Every report and statement is stored as a `document`, and each run as a `decision`. `step people <company>` then sends the stored executives and board members to the cheapest model, which groups spellings of the same person (nicknames, surname-first filed forms) and names the form news uses (`search_name`). Code accepts a group only if its members share a surname and the search name ends in one of their words; duplicates are merged into the most widely covered entity, every spelling is kept in `aliases`, and queries search by `search_name`.
 
-**Model server:** every model call goes through the OpenAI Responses API with strict JSON-schema output. `DRAGONFLY_LLM_URL` points it at any server speaking that API instead; in development that is a local Ollama from the dev shell (`ollama serve`, model `qwen3:8b`, set via `DRAGONFLY_MODEL_RESOLVE` / `DRAGONFLY_MODEL_SELECT` / `DRAGONFLY_MODEL_SCREEN` / `DRAGONFLY_MODEL_EXTRACT` / `DRAGONFLY_MODEL_QUESTIONS`). The schema, the checks in code and the `model_call` log are the same either way. An 8B local model groups spellings reliably but knows fewer common names ("Bradford L. Smith" stays formal) and reads long filings slowly.
+**Model server:** every model call goes through the OpenAI Responses API with strict JSON-schema output. `DRAGONFLY_LLM_URL` points it at any server speaking that API instead; in development that is a local Ollama from the dev shell (`ollama serve`, model `qwen3:8b`, set via `DRAGONFLY_MODEL_RESOLVE` / `DRAGONFLY_MODEL_SELECT` / `DRAGONFLY_MODEL_SCREEN` / `DRAGONFLY_MODEL_EXTRACT` / `DRAGONFLY_MODEL_QUESTIONS`). The schema, the checks in code and the `model_call` log are the same either way. Rate limits and server errors are retried up to three times, waiting as long as the server asks (at most a minute). An 8B local model groups spellings reliably but knows fewer common names ("Bradford L. Smith" stays formal) and reads long filings slowly.
 
 First run: resolve the company, find its website, products, executives, partners and competitors, and based on the open questions query every entry point with them.
 
@@ -120,7 +123,7 @@ The leads are uneven. On 2026-12-16, of 1,987 leads for Microsoft, 1,092 came fr
 | 5 | Fetch and extract | Code: `Web` adapter, readability extraction, a pacer per host | `document` and a `fetch_attempt`; paywalled or unresolvable leads stay headline-only |
 | 6 | Pick passages | Code | The passages naming the company or its entities, so models never read whole articles |
 | 7 | Confirm stories | Code, then a cheap model for unclear pairs | Final `story` per document (see "Have we seen this story?") |
-| 8 | Read the document | Mid-tier model, one call per document | Claims, figures, topics, question stance and who is quoted |
+| 8 | Read the document | Mid-tier model, one call per document | Claims, figures, topics, when it was said and who is quoted |
 
 Each step is a separate, rerunnable job that takes what the previous one left unprocessed, and every decision is a new row. A headline-only lead counts toward how far a story spread, never as evidence.
 
@@ -153,7 +156,7 @@ News says what others think of the company's figures; its filings state them. Th
 
 So every run of the EDGAR submissions query returns, whatever its look-back, the company's current reports (`edgar::primary_reports`): the newest 10-K, the 10-Qs filed since (at most 3), the newest proxy statement (DEF 14A), and the earnings 8-Ks (item 2.02) of the last 400 days (at most 4), each with its press-release exhibits. The 8-K itself is a cover page; the figures are in the exhibit, found in the filing folder's `index.json` by file name (`ex99_1.htm` becomes form EX-99.1). They are leads like any other, so they are followed by rule (own reports and their EX-99 exhibits), grouped, fetched and read. Returning them again on later runs only adds sightings. Documents stored without a lead (the 10-K and proxy statement from setup) are read as the company's own filings and ranked like its reports.
 
-A 10-K's risk factors and MD&A run to about 130,000 characters, so a reading keeps up to one claim per 2,500 characters read: 25 for an article, about 53 for that 10-K, at most 60 (`claims::max_claims`); the model is told the cap.
+A 10-K's risk factors, MD&A and financial statements with their notes run to about 236,000 characters, so a reading keeps up to one claim per 2,500 characters read: 25 for an article, about 94 for that 10-K, at most 100 (`claims::max_claims`); the model is told the cap.
 
 **Cut-off filings.** With inline XBRL a 10-Q is about 5 MB of HTML, and fetching stopped at 3 MB, so the first 10-Q fetched ended inside its balance sheet, before the MD&A. Bodies from sec.gov may now be 40 MB. Every complete 10-K and 10-Q ends with its signature page; the fetch step fetches the company's 10-Ks and 10-Qs without one again and extends their text. That is the one change made to a stored document, and only when the new text begins with the old (but for its last 500 characters, where the cut fell), so every quote checked against the old text still holds.
 
@@ -195,8 +198,10 @@ What a model reads of a document is chosen in code by document type (`domain::pa
 | Article | Whole, up to 30,000 characters; past that the lede and every paragraph naming the company or an entity, with one paragraph on each side | Median 4,800 characters; cutting saves a third and loses "the company" and background |
 | Post | Whole | About 250 characters, informal ("microsoft") |
 | Another company's filing | Paragraphs naming the company or its entities, without the filer's own names | The company is named explicitly; the filer naming itself says nothing about it |
-| The company's own filing | Sections: 10-K items 1A and 7, 10-Q items 1A and 2, 8-K and 6-K every item but 9.01; otherwise whole, or named paragraphs past the cap | It says "we" and "the Company", not its name |
+| The company's own filing | Sections: 10-K items 1A, 7 and 8, 10-Q items 1, 1A and 2 (the notes hold what the MD&A leaves out, such as revenue from a related party), 8-K and 6-K every item but 9.01; otherwise whole, or named paragraphs past the cap | It says "we" and "the Company", not its name |
 | Forms 3, 4, 5 | Nothing; read by code | Structured insider trades |
+
+EDGAR also lists under a company what others wrote about it, such as a shareholder's proposal (PX14A6G), and names the company as filer. These forms (`passages::OTHERS_FORMS`) are never the company's own report.
 
 Names are the company's name, aliases and tickers, and the names, aliases and search names of its products, subsidiaries, segments, people, competitors and partners; written as stored or in capitals, never inside a longer word, and only if they contain a capital (Wikidata's generic classes such as "software" are not names). An article or another company's filing that names none of them is off topic and is not read. Item headings need a title on the line, so repeated page headers do not cut sections, and the longest run per item wins over the table of contents.
 
@@ -204,9 +209,9 @@ On the 271 Microsoft documents (`dragonfly debug passages msft`): 190 articles w
 
 ### Reading documents
 
-One model call per document reads its passages and returns claims (`agents::extract_claims`); code decides what is kept (`domain::claims`). For each claim the model gives a self-contained statement, the shortest verbatim quote, a type (result, guidance, event, plan, assessment, opinion, rumor), the subject (the company, an offered entity, or another named one), who makes the claim, an optional figure (metric, unit, value and scale as written, period, basis), topics and its stance on open questions (supports, contradicts or informs the premise of the question). The schema allows only the offered entity, topic, metric and question ids.
+One model call per document reads its passages and returns claims (`agents::extract_claims`); code decides what is kept (`domain::claims`). For each claim the model gives a self-contained statement, the shortest verbatim quote, a type (result, guidance, event, plan, assessment, opinion, rumor), the subject (the company, an offered entity, or another named one), who makes the claim, an optional figure (metric, unit, value and scale as written, period, basis), the date it was said if the document tells (`stated_on`; articles repeat old guidance), and topics. A claim holds one figure; an earlier value of it is named in the statement, not claimed apart. The schema allows only the offered entity, topic, metric and question ids.
 
-A claim is kept only if its statement and attribution are present, its quote occurs in the text the model read (ignoring case, whitespace, typographic quotes and invisible characters, since extracted pages lose spaces between elements ("provider).Update") and carry zero-width joiners; never across a `[…]` cut; at least 15 characters, or 5 for a figure in a table cell), the figure's value is one of the numbers in the quote (read both ways where "1.234" or "65,6" is ambiguous) and the scale is written next to it ("bn", "Mrd", "million"…). Rejected claims are stored with the reason, so models and prompts can be compared; only rows without a rejection count. Numbers written only in words get no figure. A new metric needs a reusable name of at most 12 words; otherwise the claim is kept without its figure.
+A claim is kept only if its statement and attribution are present, its quote occurs in the text the model read (ignoring case, whitespace, typographic quotes and invisible characters, since extracted pages lose spaces between elements ("provider).Update") and carry zero-width joiners; never across a `[…]` cut; at least 15 characters, or 5 for a figure in a table cell), the figure's value is one of the numbers in the quote (read both ways where "1.234" or "65,6" is ambiguous) and the scale is written next to it ("bn", "Mrd", "million"…) or, for a table cell, in the last caption before it ("(In millions)"). Under a growth or change metric a decline is negative: "fell 11%" is stored as -11 whichever sign the model gave. Rejected claims are stored with the reason, so models and prompts can be compared; only rows without a rejection count. Numbers written only in words get no figure. A new metric needs a reusable name of at most 12 words; otherwise the claim is kept without its figure.
 
 **The article's score.** The same call rates the article itself from 0 to 100 for every open question and in general, each with a one-sentence reason naming what in the text earns it: how much of the article is about what the question asks, and how strong and new its evidence is (the company's own figures, filings and named sources over commentary). The prompt asks for the whole range, since given example values a model only uses those. Scores are stored per reading (`extraction.general_relevance`, `extraction_question`) and are what later stages rank by; comparing them with the headline verdicts measures the screen.
 
@@ -218,7 +223,46 @@ Six documents are read at once, and each call is offered the topics and metrics 
 
 Open questions steer everything: the screen follows leads for them and reading scores articles against them. A company starts with the questions a user gives it, or none: then every lead is judged as general news only, and a general story is read once two sites carry it.
 
-`dragonfly step questions <company>` (also the last step of `run`) offers one model call the claims from the articles read so far that matter most in general: up to 240 claims, at most 6 from one article, ranked by the article's general score. It proposes up to 3 new questions, each citing the claims it rests on. Code (`domain::questions`) keeps a proposal only if it ends in "?", is 30 to 300 characters, is not already open, cites at least 3 offered claims from at least 2 sites, and fits: a company has at most 6 open questions. Accepted questions are stored with `origin = 'model'`, their reason, the model call and their claims (`question_evidence`); every proposal, kept or not, is a `decision`. A new question makes the screen judge past leads again, so stories for it get read. Default model `gpt-6.1-terra` (`DRAGONFLY_MODEL_QUESTIONS`): one call per run, about 18k tokens, that shapes what is read next.
+`dragonfly step questions <company>` (also part of `run`) offers one model call the claims from the articles read so far that matter most in general: up to 240 claims, at most 6 from one article, ranked by the article's general score. It proposes up to 3 new questions, each citing the claims it rests on. Code (`domain::questions`) keeps a proposal only if it ends in "?", is 30 to 300 characters, is not already open, cites at least 3 offered claims from at least 2 sites, and fits: a company has at most 6 open questions. Accepted questions are stored with `origin = 'model'`, their reason, the model call and their claims (`question_evidence`); every proposal, kept or not, is a `decision`. A new question makes the screen judge past leads again, so stories for it get read. Default model `gpt-6.1-terra` (`DRAGONFLY_MODEL_QUESTIONS`): one call per run, about 18k tokens, that shapes what is read next.
+
+**Reading again after the rules changed:** `dragonfly step extract <company> --pick outdated-own` rereads the company's own reports last read under an older rule version, `outdated-all` every document; `--list` shows which, without a model call. The new reading's claims replace the old ones (`live_claim` takes the newest successful reading), so they are grouped, compared and linked anew, and answers citing a retired claim are due again. `run` never rereads.
+
+### Splitting questions and linking claims
+
+One question often asks several things. `dragonfly step split <company>` makes one model call (`gpt-6.3-astra`, `DRAGONFLY_MODEL_SPLIT`; input and output are tiny) that splits each question into the questions it actually asks, in the investor's words, adding nothing. "What happens to software sold per user, and how big a threat is Anthropic to Office and GitHub?" becomes three; a question that asks one thing stays one. Code (`domain::subquestions`) allows 1 to 5 per question, each ending in "?", and otherwise keeps the question whole. `add`, `ask` and `run` split new questions by themselves; `--again` splits all of them anew. Subquestions belong to one question, so a new question does not mean checking every claim against the old ones again.
+
+`dragonfly step link <company>` asks a model (`gpt-6.1-terra`, `DRAGONFLY_MODEL_LINK`) which subquestions each claim helps answer, with a reason, without rereading articles. There is no for or against: a claim helps or it does not, and the analyst weighs it. `claim_subquestion` also keeps the claims that do not help, so each pair is checked once. 300 claims per run, those from the most relevant articles first.
+
+**First test, Microsoft (2026-12-17):** 6 questions became 9 subquestions. Of 300 claims, 164 help answer one, $0.13. The outage question drew 134 of them, mostly incident detail; `link/2` asks for scale, cost and consequences instead.
+
+### Grouping claims into facts
+
+Ten articles repeating one figure are one fact, but that ten repeated it says something too. So three numbers are kept per fact (view `fact_support`) and never added up: **claims**, **origins** (the people or organisations whose knowledge it rests on) and **sites** that carried it.
+
+1. **Code** (`domain::facts`) puts claims that might be the same into sets of at most 24, by shared rare words and by equal figures of one metric. A claim that resembles nothing becomes a fact of its own without a model call.
+2. **A model** (`gpt-6.1-terra`, `DRAGONFLY_MODEL_FACTS`) splits each set into facts and names the origin of every claim. An outlet is an origin only if it found the fact out itself.
+3. **Code** checks the answer: each claim once and only within its own set, and no two different values of one metric in a fact. The value most claims give wins, so one misread figure decides nothing. Claims the model leaves out are offered again next time.
+
+`dragonfly step facts <company>` groups the claims that have no fact yet, joining stored facts where they match. `dragonfly debug group-sample <company> [--claims 80] [--seed 0] [--about <text>] [--models a,b] [--dry-run]` tries it on a few sets and stores only the model calls.
+
+`run` groups new claims after reading. Evidence is counted in facts: the interface, `list_questions` and the analyst's report show facts, with reports and sites beside them.
+
+**First test, Microsoft (2026-12-17):** of 1,452 claims, 772 resemble nothing and 680 fall into 163 sets, 19 calls. In a sample the final prompt was not tuned on, terra turned 159 claims into 94 facts. Azure's 48% growth became one fact from one origin out of 8 claims, apart from the other periods. Luna left 38 of 151 claims out of its answer and joined less. Known limits: one launch dated a day apart by different outlets stays two facts, and repeats worded very differently never reach the same set.
+
+### Figures that contradict each other
+
+In December 2026, four sites gave Microsoft's 2026 capital spending as $170 billion and two as $175 billion. The lower one was an update, and one of the old ones was published a day after it, so the newest article is not the newest figure.
+
+1. **Code** takes every metric with several values and a figure not compared yet.
+2. **A model** (`gpt-6.1-terra`, `DRAGONFLY_MODEL_FIGURES`) sorts the claims by the exact quantity and period they give, agreeing or not, and reads the range, the date the figure was given, and the figure it says it replaces ("to $170 billion from $175 billion").
+3. **Code** (`domain::figures`) compares the figures, allowing for rounding, and gives each a standing:
+   - `replaced`: another was given later, or says it replaces this one. A leftover claim of the same metric and year with exactly the replaced figure counts too, since articles name it loosely. A rumour replaces nothing better.
+   - `outweighed`: for results, the company's own report beats others; opinions and rumours lose to everything else.
+   - `disputed`: sources as good as each other disagree.
+
+A claim whose figure is not current reaches the analyst with a `figure_note`, together with a claim giving the other figure. Code rejects a point that cites it without one of those, so a replaced figure is only told as a change and a dispute as a range. Such figures never open the primer.
+
+`dragonfly step figures <company>` is part of `run`. **First test, Microsoft (2026-12-17):** 234 figures, 12 quantities with differing figures, $0.06. Known limit: a figure filed under two metrics is not compared.
 
 ### Resolving Google News
 
@@ -286,8 +330,12 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 | `company`, `entity` | Company, products, people, competitors, partners |
 | `question` | Open questions, from a user or proposed by a model, with the reason and model call |
 | `question_evidence` | The claims a proposed question rests on |
-| `analysis` | An analyst's verdict on one question: status, problems per round, evidence strength per side, model calls |
-| `analysis_citation` | Each claim a verdict cites, and the side it supports |
+| `subquestion` | The questions an open question asks; inactive once it was split again |
+| `claim_subquestion` | Each claim checked against a subquestion: whether it helps answer it, and why |
+| `fact`, `claim_fact` | What claims assert in common, and the origin each claim rests on |
+| `disputed_quantity`, `figure_check` | A quantity with differing figures, and the standing of each figure compared |
+| `analysis` | An analyst's verdict on one question: status, problems per round, its subquestions and their evidence, model calls |
+| `analysis_citation` | Each claim a verdict cites, and the subquestion it answers |
 | `tool_call` | Every tool call: agent, arguments, status, rows, duration |
 | `source` | URL, kind, state, expected rhythm, how it was discovered |
 | `story` | One event, grouping the documents that cover it |
@@ -295,7 +343,6 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 | `topic`, `metric` | Growing labels: name, definition, aliases, state, merged into |
 | `claim` | Type, subject, statement, metric, value, unit, basis, period, quote, origin |
 | `claim_relation` | Pairs of claims that support or contradict each other, and how that was detected |
-| `claim_question` | Whether a claim supports or opposes an answer |
 | `decision` | Inputs, outcome, reason and rule version |
 | `source_event` | Every event that changes a source's scores |
 | `primer_version` | Primer content and the claims it cites |
@@ -303,7 +350,7 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 | `job_run` | Status, cost, duration, errors |
 | `model_call` | Every model request and raw response, with token counts, also when it failed |
 | `search_query` | One phrase for one entry point, the entity it came from, and its cursor |
-| `entry_run` | Each run of a query: since, status, leads found and new, error |
+| `entry_run` | Each run of a query: since, status, leads found and new, what was missed, error |
 | `raw_page` | Every entry point response as received |
 | `lead` | One row per canonical URL, as first seen |
 | `lead_sighting` | Every time an entry point returned a lead, with rank, `via` and engagement |
@@ -339,7 +386,7 @@ So there are only two agents:
 | Agent | Job | Tools |
 |---|---|---|
 | Scout | Find leads, origins and candidate sources | `web_search`, `probe_source`, `list_gaps` |
-| Analyst | Answer one question, for and against | `search_claims`, `get_metric`, `get_conflicts`, `get_source` |
+| Analyst | Answer one question, subquestion by subquestion | `search_claims`, `get_metric`, `get_conflicts`, `get_source` |
 
 ### Have we seen this story?
 
@@ -425,9 +472,9 @@ Every tool result uses the same envelope (`domain::tools::Envelope`):
 }
 ```
 
-- `ok`: data. `partial`: data, but a part that was asked for is absent (no evidence against a question, a document not read yet). `stale`: data, all older than its kind stays current. `missing`: nothing; the note says why and what to try. `error`: bad arguments, named in the note. A tool never fails: an agent always gets an envelope.
+- `ok`: data. `partial`: data, but a part that was asked for is absent (no evidence for a subquestion, a document not read yet). `stale`: data, all older than its kind stays current. `missing`: nothing; the note says why and what to try. `error`: bad arguments, named in the note. A tool never fails: an agent always gets an envelope.
 - **Staleness by claim type:** reported results, guidance and plans stay current for 100 days (about a quarter), events 45, assessments and opinions 30, rumours 14. A claim without a date is stale. Each claim carries its own `stale` flag.
-- Only accepted claims from main readings count; trial runs never reach an agent. The company is bound by code, not passed as an argument.
+- Only accepted claims from the newest main reading of a document count, and a filing stored twice counts once (the view `live_claim`); trial runs never reach an agent. The company is bound by code, not passed as an argument.
 
 ### The tools
 
@@ -436,40 +483,46 @@ Every tool result uses the same envelope (`domain::tools::Envelope`):
 | Tool | Arguments | Returns |
 |---|---|---|
 | `company_overview` | none | Name, tickers, CIK, websites; related entities by relation, at most 15 each, most widely known first |
-| `list_questions` | none | Open questions with origin, reason, and counts of claims that support, contradict or inform each; `partial` names questions lacking a side |
-| `search_claims` | `question_id`, `topic`, `text`, `claim_type`, `since`, `limit` (all optional, combined) | At most 20 claims with id, statement, exact quote, type, figure, topics, stances and source |
+| `list_questions` | none | Open questions with origin, reason, and the subquestions each asks, with facts, reports, sites, own reports, opinions and stale ones; `partial` names subquestions without evidence |
+| `search_claims` | `subquestion_id`, `topic`, `text`, `claim_type`, `since`, `limit` (all optional, combined) | At most 20 claims with id, statement, exact quote, type, figure, topics, subquestions, source, and a `figure_note` if its figure is contested |
 | `get_metric` | `metric` | Every value of one metric, oldest first, each a claim with its period as the source states it |
 | `list_vocabulary` | `kind`: topic or metric | Labels with claims, how many and the newest evidence, at most 100 |
 | `get_document` | `document_id` | Source URL, site, title, kind, dates, summary, the article's relevance per question and in general, claim count |
 | `changes_since` | `since` | At most 20 claims stored since a date, those bearing on questions first; the note gives the total |
 
-How a search picks its 20: with `question_id`, claims from the articles scored most relevant to that question come first, then newer ones. No document gives more than 3 before every other document has had its turn, and supporting, contradicting and informing claims are taken in turn, so evidence against is never crowded out. `text` is Postgres full-text search over statement and quote (`websearch_to_tsquery`: phrases in quotes, `or`, `-word`).
+How a search picks its 20: with `subquestion_id`, claims from the articles scored most relevant to its question come first, then newer ones. No document gives more than 3 before every other document has had its turn. `text` is Postgres full-text search over statement and quote (`websearch_to_tsquery`: phrases in quotes, `or`, `-word`).
 
 Names match exactly or not at all. `get_metric` and the `topic` filter compare names and aliases after dropping case, punctuation and filler words ("Azure revenue growth" finds the alias of "Azure sales growth"); otherwise the answer is `missing`, and the note lists labels sharing a word as suggestions, never as data. Metric periods are free text ("September quarter", "Q1 FY2027"); mapping them onto the company's fiscal calendar is not built, so the note asks the agent to compare period and basis before comparing values.
 
-A question raised after documents were read has no linked claims, since those readings were not judged against it; `search_claims` says so and suggests text or topic search.
+A new subquestion has no claims until `link` has run; `search_claims` says so and suggests text or topic search.
 
 **Every call is logged** in `tool_call`: agent, tool, arguments, status, rows, truncated, note and duration. That shows how agents use the tools: which fail, which come back empty, and what they ask repeatedly. `dragonfly tool <company>` lists the definitions; `dragonfly tool <company> <name> '<json>'` calls one by hand (logged as agent `cli`).
 
 ### The analyst
 
-`dragonfly step analyze <company> [-q <id>]...` runs one analyst agent per open question (default: those with linked claims), three at a time, and writes `reports/analysis.md`. Default model `gpt-6.1-terra` (`DRAGONFLY_MODEL_ANALYST`): weighing conflicting evidence is the judgement the product sells, and one question costs about $0.09 (about 80k input tokens, mostly tool results sent back each turn).
+`dragonfly step analyze <company> [-q <id>]...` runs one analyst agent per open question (default: those with evidence), six at a time, and writes `reports/analysis.md`. Default model `gpt-6.1-terra` (`DRAGONFLY_MODEL_ANALYST`): weighing conflicting evidence is the judgement the product sells, and one question costs about $0.10 (about 80k input tokens, mostly tool results sent back each turn).
 
 **The loop** (`src/analyst.rs`): the agent gets the seven tools as functions and the verdict schema as its final output. Each turn's output items, reasoning included (encrypted, since nothing is stored at OpenAI), go back with the tool results. At most 20 tool calls and 12 turns; the last turn allows no tools, so it must answer. Every turn is a `model_call`, every tool call a `tool_call` under agent `analyst/q<id>`.
 
-**The verdict** (`domain::verdict`): `balance`, where the evidence leans and how solid it is; up to 6 points that make the worry in the question more likely (`supports`) and up to 6 that make it less likely (`contradicts`); up to 5 `gaps`. Every point cites claim ids. The instructions rank evidence (the company's filings over commentary, named over anonymous, opinions and rumours weakest, two reports of one figure are one fact), forbid computing new figures, and tell the agent that claims are not yet checked against each other.
+**The verdict** (`domain::verdict`): for each subquestion 1 to 4 points, the first answering it directly; then a `conclusion` on the question as a whole; and up to 5 `gaps`. There is no for and against. Every point cites claim ids. The instructions rank evidence (the company's filings over commentary, named over anonymous, opinions and rumours weakest, two reports of one figure are one fact), forbid computing new figures, and ask for the newer figure where a claim gives two.
 
-**Code checks every point:** it must cite at least one claim; every cited id must be one a tool returned to this agent; every figure in the text must be stated in a claim the point cites (single digits and years excepted); points stay under 600 characters. A rejected answer goes back once with the problems found; after that, points with problems are dropped and the verdict is `partial`, and a failing balance fails it. **Code also measures each side's evidence**, not the model: claims cited, distinct sites, primary documents (filings, the company's own reports), opinions and rumours, and stale claims. Claims carry `source_kind` and `own_report` so the agent can weigh them.
+**When `run` answers again:** a question without a current answer, one with a new fact (not one more report of a known one), and one whose answer cites a figure that was since replaced or contradicted, or a claim retired by a new reading.
 
-`analysis` keeps each verdict with its status, every round's problems, the strength per side, the model calls and the tool-call count; `analysis_citation` keeps each cited claim and the side it supports.
+**Code checks every point:** it must cite at least one claim; every cited id must be one a tool returned to this agent; every figure in the text must be stated in a claim the point cites (single digits and years excepted); a contested figure needs the other one cited along; points stay under 600 characters. A rejected answer goes back once with the problems found; after that, points with problems are dropped and the verdict is `partial`, and a failing conclusion fails it. **Code also measures the evidence per subquestion**, not the model: facts, how often they were reported, distinct sites, the company's own reports (`primary`; until `verdict/1` any filing counted, another company's included), opinions and rumours, and stale claims. Claims carry `source_kind` and `own_report` so the agent can weigh them.
+
+`analysis` keeps each verdict with its status, every round's problems, the evidence per subquestion, the model calls and the tool-call count; `analysis_citation` keeps each cited claim and the subquestion it answers.
+
+**Third run, by subquestion (2026-12-17):** Q1, Q2 and Q4 answered for $0.31. Q2 first told only OpenAI's $3.1 billion loss of a year ago; with the rule on newer figures it gives the latest $207 million gain beside it.
+
+The two runs below still argued for and against.
 
 **Second run, with the filings read (2026-12-17):** primary claims now back each question (Q3's case against rests on 7 of 11 cited claims from filings; Q2 cites the 10-Q's backlog, Azure growth and OpenAI risk factors), $0.32 in all. All three were `repaired`: each first answer was rejected, every time for the figure "10", which was the form name "10-Q" read as a number. The agent got around it by writing "quarterly filing"; the check now ignores form names (10-Q, 8-K, 20-F, S-1). So the repair round works, and the first live rejections found a bug in the check, not in the agent.
 
 **First run, Microsoft Q1–Q3 (2026-12-17):** all three accepted at the first check, 15 tool calls each, $0.26 in all. The verdicts search for evidence against as hard as for, and name their own gaps (no current OpenAI share of backlog, no seat or churn data, no chip evidence). The strength tables show the weakness: Q2's case rests on two sites (TIKR, the Motley Fool) and no filing: the latest 10-Q is older than the 30 days the first ingest searched, so the backlog figures come second-hand. The company's periodic reports should be fetched at setup, like the 10-K.
 
-### The opening figure
+### The opening figures
 
-`dragonfly step headline <company>` picks the one figure above the questions. A model (`gpt-6.1-terra`, `DRAGONFLY_MODEL_HEADLINE`) gets up to 200 current reported figures and guidance and ranks three by how much they would surprise an informed investor. Code (`domain::headline`) shows the first whose quote states the figure and whose caption adds no other number. The figure itself is set from the claim, never from the model's text. Each pick is a `decision` of kind `pick_headline`, with the ranking and what was passed over. Like `analyze`, it is not part of `run` yet.
+`dragonfly step headline <company>` picks up to three figures to stand beside the questions. A model (`gpt-6.1-terra`, `DRAGONFLY_MODEL_HEADLINE`) gets up to 200 current reported figures and guidance and ranks three by how much they would surprise an informed investor. Code (`domain::headline`) keeps those whose quote states the figure and whose caption adds no other number. The figure itself is set from the claim, never from the model's text. Each run is a `decision` of kind `pick_headline`, with the ranking and what was dropped. Like `analyze`, it is not part of `run` yet.
 
 ### Injected instructions
 
@@ -604,7 +657,9 @@ cd web && deno install && deno task build   # then: dragonfly serve, http://127.
 deno task dev                               # live reload; passes /api to dragonfly serve
 ```
 
-Yellow only ever marks what is open. Each dot is one cited claim, filled if it comes from a filing. Sources are named by filing form, because a filing under the company's CIK need not be its own: a PX14A6G is written by a shareholder.
+It is set like a newspaper's stock pages: one grotesque (Archivo), condensed for the listings, hairline rules between columns. A triangle marks everything that opens in place, an arrow what leaves the page; yellow marks a source that is open. Sources are named by filing form, because a filing under the company's CIK need not be its own: a PX14A6G is written by a shareholder.
+
+A question is presented as one answer. How it was split is internal: the answers to its subquestions run on as passages under "In detail", and a subquestion left without an answer is named under "What we could not find". "The facts" then lists every fact that helps answer the question or is cited in the answer, those on the most sites first; a fact opens to the quotes it rests on. A fact on several sites carries one thin stroke per site: it shows how widely it was reported, not that it was confirmed.
 
 ## Build order
 
