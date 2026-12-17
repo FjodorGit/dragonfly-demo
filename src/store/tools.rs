@@ -26,6 +26,10 @@ pub struct ClaimRow {
     /// Open questions it bears on, with the stance: `"3:supports"`.
     pub questions: Vec<String>,
     pub document_id: i64,
+    /// article, post, filing, annual_report, proxy_statement, ownership_report.
+    pub source_kind: String,
+    /// A filing by the company itself.
+    pub own_report: bool,
     pub site: Option<String>,
     pub title: Option<String>,
     pub url: String,
@@ -171,10 +175,14 @@ impl Store {
                           as "topics!",
                       coalesce((select array_agg(cq.question_id || ':' || cq.stance order by cq.question_id)
                                 from claim_question cq where cq.claim_id = c.id), '{}') as "questions!",
-                      c.document_id, s.site as "site?", d.title, d.url, d.published_at as published
+                      c.document_id, d.kind as source_kind,
+                      coalesce(l.filing_cik = co.cik, false) as "own_report!",
+                      s.site as "site?", d.title, d.url, d.published_at as published
                from unnest($1::bigint[]) with ordinality as i(id, n)
                join claim c on c.id = i.id
                join document d on d.id = c.document_id
+               join company co on co.id = d.company_id
+               left join lead l on l.id = d.lead_id
                left join source s on s.id = d.source_id
                left join metric m on m.id = c.metric_id
                order by i.n"#,

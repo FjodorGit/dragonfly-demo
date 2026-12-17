@@ -10,6 +10,7 @@ use url::Url;
 
 use crate::sources::http::Page;
 
+pub mod analysis;
 pub mod claims;
 pub mod document;
 pub mod fetch;

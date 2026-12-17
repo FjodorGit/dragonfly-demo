@@ -1,4 +1,5 @@
 mod agents;
+mod analyst;
 mod extract;
 mod fetch;
 mod group;
@@ -39,6 +40,7 @@ const DEFAULT_SCREEN_MODEL: &str = "gpt-6-luna";
 const DEFAULT_EXTRACT_MODEL: &str = "gpt-6-luna";
 /// One call per run that shapes everything read after it, so the stronger model.
 const DEFAULT_QUESTIONS_MODEL: &str = "gpt-6.1-terra";
+const DEFAULT_ANALYST_MODEL: &str = "gpt-6.1-terra";
 /// Documents read per company and run.
 const EXTRACT_DOCUMENTS: usize = 50;
 const SCREEN_BATCH: usize = 25;
@@ -157,6 +159,15 @@ enum Step {
         company: String,
         #[arg(long, default_value_t = EXTRACT_DOCUMENTS)]
         limit: usize,
+    },
+    /// Argue open questions for and against through the database tools; writes a markdown report.
+    Analyze {
+        company: String,
+        /// Question ids; default every open question with linked claims.
+        #[arg(long = "question", short)]
+        questions: Vec<i64>,
+        #[arg(long, default_value = "reports/analysis.md")]
+        out: std::path::PathBuf,
     },
     /// Propose open questions from the claims read so far; code keeps those several sources back.
     Questions {
@@ -553,6 +564,14 @@ async fn run_step(
             let c = company_arg(store, &company).await?;
             extract_step(store, &c, limit).await?;
         }
+        Step::Analyze {
+            company,
+            questions,
+            out,
+        } => {
+            let c = company_arg(store, &company).await?;
+            analyze_step(store, &c, &questions, &out).await?;
+        }
         Step::Questions { company, dry_run } => {
             let c = company_arg(store, &company).await?;
             questions::propose(store, &questions_model(), c.id, dry_run).await?;
@@ -895,6 +914,80 @@ async fn open_store() -> Result<Store> {
 
 fn extract_model() -> String {
     std::env::var("DRAGONFLY_MODEL_EXTRACT").unwrap_or_else(|_| DEFAULT_EXTRACT_MODEL.into())
+}
+
+async fn analyze_step(
+    store: &Store,
+    c: &CompanyRow,
+    only: &[i64],
+    out: &std::path::Path,
+) -> Result<()> {
+    use futures::StreamExt;
+    let model = analyst_model();
+    let client = agents::openai::OpenAi::from_env()?;
+    let open = store.question_rows(c.id).await?;
+    let questions: Vec<(i64, String)> = open
+        .into_iter()
+        .filter(|q| {
+            if only.is_empty() {
+                q.supports + q.contradicts + q.informs > 0
+            } else {
+                only.contains(&q.id)
+            }
+        })
+        .map(|q| (q.id, q.text))
+        .collect();
+    if questions.is_empty() {
+        bail!("no open question to analyze");
+    }
+    eprintln!(
+        "{}: analyzing {} questions with {model}",
+        c.name,
+        questions.len()
+    );
+    let (client, model) = (&client, model.as_str());
+    let results: Vec<Result<(String, analyst::Outcome)>> =
+        futures::stream::iter(questions.iter().map(|(id, text)| async move {
+            let o = analyst::analyze(store, client, model, c, (*id, text)).await?;
+            Ok((text.clone(), o))
+        }))
+        .buffered(3)
+        .collect()
+        .await;
+    let outcomes: Vec<(String, analyst::Outcome)> = results.into_iter().collect::<Result<_>>()?;
+    let (mut input, mut output) = (0, 0);
+    for (_, o) in &outcomes {
+        input += o.input_tokens;
+        output += o.output_tokens;
+        let v = o.verdict.as_ref();
+        eprintln!(
+            "  Q{}: {} (analysis {}), {} tool calls, {} for / {} against{}",
+            o.question,
+            o.status,
+            o.analysis,
+            o.tool_calls,
+            v.map_or(0, |v| v.supports.len()),
+            v.map_or(0, |v| v.contradicts.len()),
+            o.error
+                .as_deref()
+                .map(|e| format!(", error: {e}"))
+                .unwrap_or_default()
+        );
+    }
+    let cost = report::cost(model, input as i64, output as i64)
+        .map_or(String::new(), |c| format!(", about ${c:.2}"));
+    eprintln!("  {input} input / {output} output tokens{cost}");
+    let md = analyst::report(store, c, &outcomes).await?;
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(out, md)?;
+    eprintln!("wrote {}", out.display());
+    Ok(())
+}
+
+fn analyst_model() -> String {
+    std::env::var("DRAGONFLY_MODEL_ANALYST").unwrap_or_else(|_| DEFAULT_ANALYST_MODEL.into())
 }
 
 fn questions_model() -> String {

@@ -16,3 +16,4 @@ pub mod screen;
 pub mod selection;
 pub mod story;
 pub mod tools;
+pub mod verdict;

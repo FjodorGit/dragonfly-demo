@@ -1,4 +1,5 @@
-//! OpenAI Responses API with strict JSON-schema output. No streaming, no tools.
+//! OpenAI Responses API with strict JSON-schema output, in one call or several with tools.
+//! No streaming.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -118,37 +119,11 @@ impl OpenAi {
             return call;
         }
 
-        let mut retried = false;
-        let (status, text) = loop {
-            let mut post = self.client.post(&self.url).json(&body);
-            if let Some(key) = &self.api_key {
-                post = post.bearer_auth(key);
-            }
-            let sent = post.send().await;
-            let outcome = match sent {
-                Ok(resp) => {
-                    let status = resp.status();
-                    resp.text().await.map(|t| (status, t))
-                }
-                Err(e) => Err(e),
-            };
-            match outcome {
-                Ok((status, text)) => {
-                    // An exhausted quota also answers 429 but won't recover in seconds.
-                    let quota = OUT_OF_CREDIT.iter().any(|c| text.contains(c));
-                    let retryable = (status.as_u16() == 429 && !quota) || status.is_server_error();
-                    if retryable && !retried {
-                        tracing::warn!(%status, "openai request failed, retrying");
-                        retried = true;
-                        tokio::time::sleep(Duration::from_secs(5)).await;
-                        continue;
-                    }
-                    break (status, text);
-                }
-                Err(e) => {
-                    call.result = Err(ModelError::Request(e));
-                    return call;
-                }
+        let (status, text) = match self.send(&body).await {
+            Ok(r) => r,
+            Err(e) => {
+                call.result = Err(ModelError::Request(e));
+                return call;
             }
         };
 
@@ -174,6 +149,65 @@ impl OpenAi {
         call.response = Some(json);
         call
     }
+}
+
+impl OpenAi {
+    /// Posts a body, retrying once on rate limits and server errors.
+    async fn send(&self, body: &Value) -> Result<(reqwest::StatusCode, String), reqwest::Error> {
+        let mut retried = false;
+        loop {
+            let mut post = self.client.post(&self.url).json(body);
+            if let Some(key) = &self.api_key {
+                post = post.bearer_auth(key);
+            }
+            let resp = post.send().await?;
+            let status = resp.status();
+            let text = resp.text().await?;
+            // An exhausted quota also answers 429 but won't recover in seconds.
+            let quota = OUT_OF_CREDIT.iter().any(|c| text.contains(c));
+            let retryable = (status.as_u16() == 429 && !quota) || status.is_server_error();
+            if retryable && !retried {
+                tracing::warn!(%status, "openai request failed, retrying");
+                retried = true;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
+            return Ok((status, text));
+        }
+    }
+
+    /// One turn of a conversation the caller builds itself (tools, earlier output items): the
+    /// whole response body, for the caller to read output items from.
+    pub async fn respond(&self, body: &Value) -> (Option<Value>, Usage, Result<Value, ModelError>) {
+        let (status, text) = match self.send(body).await {
+            Ok(r) => r,
+            Err(e) => return (None, Usage::default(), Err(ModelError::Request(e))),
+        };
+        let json = serde_json::from_str::<Value>(&text).ok();
+        if !status.is_success() {
+            let body = text.chars().take(2000).collect();
+            return (
+                json,
+                Usage::default(),
+                Err(ModelError::Status { status, body }),
+            );
+        }
+        let Some(json) = json else {
+            return (
+                None,
+                Usage::default(),
+                Err(ModelError::Parse("response body is not JSON".into())),
+            );
+        };
+        let usage = parse_response::<Value>(&json).0;
+        let result = failure(&json).map_or(Ok(json.clone()), Err);
+        (Some(json), usage, result)
+    }
+}
+
+/// Reads the final structured output of a response; for callers of `respond`.
+pub fn output<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
+    extract(body)
 }
 
 /// The JSON body sent to `POST /v1/responses`.
@@ -209,14 +243,15 @@ pub fn parse_response<T: DeserializeOwned>(body: &Value) -> (Usage, Result<T, Mo
     (usage, extract(body))
 }
 
-fn extract<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
+/// An incomplete or failed response, as an error.
+fn failure(body: &Value) -> Option<ModelError> {
     let status = body.get("status").and_then(Value::as_str);
     if status == Some("incomplete") {
         let reason = body
             .pointer("/incomplete_details/reason")
             .and_then(Value::as_str)
             .unwrap_or("unknown");
-        return Err(ModelError::Incomplete(reason.to_string()));
+        return Some(ModelError::Incomplete(reason.to_string()));
     }
     let error = body.get("error").filter(|e| !e.is_null());
     if status == Some("failed") || error.is_some() {
@@ -225,7 +260,14 @@ fn extract<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
             .map(str::to_string)
             .or_else(|| error.map(Value::to_string))
             .unwrap_or_else(|| "response failed".into());
-        return Err(ModelError::Parse(msg));
+        return Some(ModelError::Parse(msg));
+    }
+    None
+}
+
+fn extract<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
+    if let Some(e) = failure(body) {
+        return Err(e);
     }
 
     let parts = body

@@ -1,5 +1,6 @@
 //! Model client, prompts and tasks. Tasks never touch SQL; callers store what they return.
 
+pub mod analyst;
 pub mod extract_claims;
 pub mod extract_profile;
 pub mod openai;

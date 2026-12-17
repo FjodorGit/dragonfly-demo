@@ -76,7 +76,7 @@ If one entry point fails, the others continue and we get an alert.
 | `dragonfly ask <company> <question>` | Add an open question and choose the queries again |
 | `dragonfly run [<company>]` | The scheduled job: ingest, screen, group, resolve, fetch, read documents into claims, and propose open questions. A failing step is reported, the others still run, and the exit code is non-zero |
 | `dragonfly list` | Companies, open questions and pipeline counts |
-| `dragonfly step <step> <company>` | One step alone for development: `sec`, `people`, `profile`, `plan`, `select`, `ingest`, `screen`, `group`, `resolve`, `fetch`, `extract`, `questions`; some model steps take `--dry-run` |
+| `dragonfly step <step> <company>` | One step alone for development: `sec`, `people`, `profile`, `plan`, `select`, `ingest`, `screen`, `group`, `resolve`, `fetch`, `extract`, `questions`, `analyze`; some model steps take `--dry-run` |
 | `dragonfly debug resolve\|search\|passages` | Query entry points by hand, or show what a model would read of each document; stores nothing |
 | `dragonfly debug compare-extract <company>` | Read the top stories' documents with several models and write an HTML comparison (see "Reading documents") |
 
@@ -272,6 +272,9 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 | `company`, `entity` | Company, products, people, competitors, partners |
 | `question` | Open questions, from a user or proposed by a model, with the reason and model call |
 | `question_evidence` | The claims a proposed question rests on |
+| `analysis` | An analyst's verdict on one question: status, problems per round, evidence strength per side, model calls |
+| `analysis_citation` | Each claim a verdict cites, and the side it supports |
+| `tool_call` | Every tool call: agent, arguments, status, rows, duration |
 | `source` | URL, kind, state, expected rhythm, how it was discovered |
 | `story` | One event, grouping the documents that cover it |
 | `document` | Raw text, content hash, story, published and fetched times |
@@ -434,7 +437,19 @@ A question raised after documents were read has no linked claims, since those re
 
 **Every call is logged** in `tool_call`: agent, tool, arguments, status, rows, truncated, note and duration. That shows how agents use the tools: which fail, which come back empty, and what they ask repeatedly. `dragonfly tool <company>` lists the definitions; `dragonfly tool <company> <name> '<json>'` calls one by hand (logged as agent `cli`).
 
-For the agents that write the primer (not built yet): every sentence containing a fact cites claim ids, and code rejects unknown ids and numbers that do not match the cited claim.
+### The analyst
+
+`dragonfly step analyze <company> [-q <id>]...` runs one analyst agent per open question (default: those with linked claims), three at a time, and writes `reports/analysis.md`. Default model `gpt-6.1-terra` (`DRAGONFLY_MODEL_ANALYST`): weighing conflicting evidence is the judgement the product sells, and one question costs about $0.09 (about 80k input tokens, mostly tool results sent back each turn).
+
+**The loop** (`src/analyst.rs`): the agent gets the seven tools as functions and the verdict schema as its final output. Each turn's output items, reasoning included (encrypted, since nothing is stored at OpenAI), go back with the tool results. At most 20 tool calls and 12 turns; the last turn allows no tools, so it must answer. Every turn is a `model_call`, every tool call a `tool_call` under agent `analyst/q<id>`.
+
+**The verdict** (`domain::verdict`): `balance`, where the evidence leans and how solid it is; up to 6 points that make the worry in the question more likely (`supports`) and up to 6 that make it less likely (`contradicts`); up to 5 `gaps`. Every point cites claim ids. The instructions rank evidence (the company's filings over commentary, named over anonymous, opinions and rumours weakest, two reports of one figure are one fact), forbid computing new figures, and tell the agent that claims are not yet checked against each other.
+
+**Code checks every point:** it must cite at least one claim; every cited id must be one a tool returned to this agent; every figure in the text must be stated in a claim the point cites (single digits and years excepted); points stay under 600 characters. A rejected answer goes back once with the problems found; after that, points with problems are dropped and the verdict is `partial`, and a failing balance fails it. **Code also measures each side's evidence**, not the model: claims cited, distinct sites, primary documents (filings, the company's own reports), opinions and rumours, and stale claims. Claims carry `source_kind` and `own_report` so the agent can weigh them.
+
+`analysis` keeps each verdict with its status, every round's problems, the strength per side, the model calls and the tool-call count; `analysis_citation` keeps each cited claim and the side it supports.
+
+**First run, Microsoft Q1–Q3 (2026-12-17):** all three accepted at the first check, 15 tool calls each, $0.26 in all. The verdicts search for evidence against as hard as for, and name their own gaps (no current OpenAI share of backlog, no seat or churn data, no chip evidence). The strength tables show the weakness: Q2's case rests on two sites (TIKR, the Motley Fool) and no filing, because the 10-Q was never fetched.
 
 ### Injected instructions
 
