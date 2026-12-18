@@ -29,7 +29,9 @@ pub async fn update(store: &Store, feeds: &Feeds, company: CompanyId) -> Result<
     let mut summary = Summary::default();
 
     for h in store.site_health().await? {
-        let due = h.last_refusal.and_then(|l| retry_at(h.refusals, l));
+        let due = h
+            .last_refusal
+            .and_then(|l| retry_at(h.refusals, h.refused_days, l));
         let demoted = h.state.as_deref() == Some("demoted");
         let (state, reason) = match due {
             Some(at) if !demoted || h.retry_at != Some(at) => (

@@ -127,7 +127,7 @@ fn candidate(m: &FetchMember) -> Option<Candidate> {
         published_at: m.published_at,
         followed: m.followed.clone(),
         attempted: m.attempted,
-        health: domain::sources::health(m.refusals, m.last_refusal, Utc::now()),
+        health: domain::sources::health(m.refusals, m.refused_days, m.last_refusal, Utc::now()),
     })
 }
 

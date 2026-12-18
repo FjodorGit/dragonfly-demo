@@ -1,7 +1,8 @@
 //! How a publisher gains attention and loses it.
 //!
 //! Health is shared by every company: after three refusals in a row (robots.txt, a block, a
-//! paywall) a site's leads wait, and each refused retry doubles the wait.
+//! paywall) a site's leads wait a day, and each further day it refuses us doubles the wait, up to
+//! a week.
 //! Following is per company: a site that gave two documents with original claims that help
 //! answer a question is followed. Its stories rank higher, and its feed is polled. A followed
 //! site with no such document for 30 days goes quiet, and polling stops until it earns two again.
@@ -10,11 +11,10 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::fetch::Outcome;
 
-pub const RULE_VERSION: &str = "sources/1";
+pub const RULE_VERSION: &str = "sources/2";
 pub const REFUSALS_TO_DEMOTE: i64 = 3;
-pub const FIRST_WAIT: Duration = Duration::days(7);
-/// The wait stops doubling here: 7 days times 2^4, 16 weeks.
-const MAX_DOUBLINGS: i64 = 4;
+pub const FIRST_WAIT: Duration = Duration::days(1);
+pub const MAX_WAIT: Duration = Duration::days(7);
 pub const USEFUL_TO_FOLLOW: usize = 2;
 pub const QUIET_AFTER: Duration = Duration::days(30);
 
@@ -66,16 +66,26 @@ pub enum Health {
     Waiting(DateTime<Utc>),
 }
 
-/// When a site with this many refusals since its last readable fetch may be tried again.
-pub fn retry_at(refusals: i64, last_refusal: DateTime<Utc>) -> Option<DateTime<Utc>> {
+/// When a site with these refusals since its last readable fetch, on this many days, may be tried
+/// again. Pages refused together in one run count as one try.
+pub fn retry_at(
+    refusals: i64,
+    refused_days: i64,
+    last_refusal: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
     (refusals >= REFUSALS_TO_DEMOTE).then(|| {
-        let doublings = (refusals - REFUSALS_TO_DEMOTE).min(MAX_DOUBLINGS);
-        last_refusal + FIRST_WAIT * 2i32.pow(doublings as u32)
+        let doublings = (refused_days - 1).clamp(0, 3) as u32;
+        last_refusal + (FIRST_WAIT * 2i32.pow(doublings)).min(MAX_WAIT)
     })
 }
 
-pub fn health(refusals: i64, last_refusal: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Health {
-    match last_refusal.and_then(|l| retry_at(refusals, l)) {
+pub fn health(
+    refusals: i64,
+    refused_days: i64,
+    last_refusal: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Health {
+    match last_refusal.and_then(|l| retry_at(refusals, refused_days, l)) {
         None => Health::Good,
         Some(at) if now >= at => Health::Retry,
         Some(at) => Health::Waiting(at),
@@ -203,13 +213,19 @@ mod tests {
     }
 
     #[test]
-    fn three_refusals_demote_and_each_retry_doubles_the_wait() {
-        assert_eq!(health(2, Some(day(1)), day(2)), Health::Good);
-        assert_eq!(health(3, Some(day(1)), day(2)), Health::Waiting(day(8)));
-        assert_eq!(health(3, Some(day(1)), day(8)), Health::Retry);
-        assert_eq!(health(4, Some(day(1)), day(8)), Health::Waiting(day(15)));
-        assert_eq!(retry_at(40, day(1)), Some(day(1) + Duration::days(7 * 16)));
+    fn three_refusals_demote_and_each_refused_day_doubles_the_wait() {
+        assert_eq!(health(2, 1, Some(day(1)), day(1)), Health::Good);
+        assert_eq!(health(3, 1, Some(day(1)), day(1)), Health::Waiting(day(2)));
+        assert_eq!(health(3, 1, Some(day(1)), day(2)), Health::Retry);
+        assert_eq!(health(4, 2, Some(day(2)), day(3)), Health::Waiting(day(4)));
+        assert_eq!(retry_at(5, 3, day(4)), Some(day(8)));
+        assert_eq!(retry_at(40, 30, day(1)), Some(day(8)));
         assert!(is_refusal(Outcome::Robots) && !is_refusal(Outcome::Gone));
+    }
+
+    #[test]
+    fn a_burst_of_refusals_is_one_try() {
+        assert_eq!(retry_at(17, 1, day(1)), Some(day(2)));
     }
 
     #[test]

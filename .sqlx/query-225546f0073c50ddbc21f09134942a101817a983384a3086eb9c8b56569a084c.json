@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "with cur as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 order by ls.lead_id, ls.id desc),\n               scr as (\n                 select distinct on (x.lead_id) x.lead_id, x.verdict, x.method, x.general, x.question_ids\n                 from lead_screen x where x.company_id = $1 order by x.lead_id, x.id desc),\n               inl as (\n                 select s.lead_id, bool_and(q.entry_point = any($2) and s.via is null) as inline\n                 from lead_sighting s\n                 join entry_run r on r.id = s.entry_run_id\n                 join search_query q on q.id = r.search_query_id\n                 where q.company_id = $1 group by s.lead_id)\n             select c.story_id as \"story_id!\", l.id, l.url, first.url as \"fetch_url!\",\n                    l.site, l.title, l.snippet, l.published_at,\n                    l.filing_accession, l.filing_form,\n                    scr.method, scr.general, scr.question_ids,\n                    coalesce(inl.inline, false) as \"inline!\",\n                    coalesce(sr.refusals, 0) as \"refusals!\", sr.last_refusal,\n                    exists (select 1 from source so join source_standing st on st.source_id = so.id\n                            where so.site = l.site and st.company_id = $1 and st.state = 'followed') as \"source!\",\n                    exists (select 1 from fetch_attempt f where f.lead_id = l.id and f.url = first.url) as \"attempted!\"\n             from cur c\n             join lead l on l.id = c.lead_id\n             join scr on scr.lead_id = c.lead_id and scr.verdict = 'follow'\n             cross join lateral (select url from lead_sighting where lead_id = l.id order by id limit 1) first\n             left join inl on inl.lead_id = c.lead_id\n             left join site_refusals sr on sr.site = l.site\n             where not exists (\n                 select 1 from cur c2 join document d on d.lead_id = c2.lead_id\n                 join scr x on x.lead_id = c2.lead_id and x.verdict = 'follow'\n                 where c2.story_id = c.story_id)\n             order by c.story_id, l.id",
+  "query": "with cur as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 order by ls.lead_id, ls.id desc),\n               scr as (\n                 select distinct on (x.lead_id) x.lead_id, x.verdict, x.method, x.general, x.question_ids\n                 from lead_screen x where x.company_id = $1 order by x.lead_id, x.id desc),\n               inl as (\n                 select s.lead_id, bool_and(q.entry_point = any($2) and s.via is null) as inline\n                 from lead_sighting s\n                 join entry_run r on r.id = s.entry_run_id\n                 join search_query q on q.id = r.search_query_id\n                 where q.company_id = $1 group by s.lead_id)\n             select c.story_id as \"story_id!\", l.id, l.url, first.url as \"fetch_url!\",\n                    l.site, l.title, l.snippet, l.published_at,\n                    l.filing_accession, l.filing_form,\n                    scr.method, scr.general, scr.question_ids,\n                    coalesce(inl.inline, false) as \"inline!\",\n                    coalesce(sr.refusals, 0) as \"refusals!\",\n                    coalesce(sr.refused_days, 0) as \"refused_days!\", sr.last_refusal,\n                    exists (select 1 from source so join source_standing st on st.source_id = so.id\n                            where so.site = l.site and st.company_id = $1 and st.state = 'followed') as \"source!\",\n                    exists (select 1 from fetch_attempt f where f.lead_id = l.id and f.url = first.url) as \"attempted!\"\n             from cur c\n             join lead l on l.id = c.lead_id\n             join scr on scr.lead_id = c.lead_id and scr.verdict = 'follow'\n             cross join lateral (select url from lead_sighting where lead_id = l.id order by id limit 1) first\n             left join inl on inl.lead_id = c.lead_id\n             left join site_refusals sr on sr.site = l.site\n             where not exists (\n                 select 1 from cur c2 join document d on d.lead_id = c2.lead_id\n                 join scr x on x.lead_id = c2.lead_id and x.verdict = 'follow'\n                 where c2.story_id = c.story_id)\n             order by c.story_id, l.id",
   "describe": {
     "columns": [
       {
@@ -160,6 +160,12 @@
       },
       {
         "ordinal": 15,
+        "name": "refused_days!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
         "name": "last_refusal",
         "type_info": "Timestamptz",
         "origin": {
@@ -170,13 +176,13 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "source!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "attempted!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -204,10 +210,11 @@
       false,
       null,
       null,
+      null,
       true,
       null,
       null
     ]
   },
-  "hash": "f940277c5f241b32f88f08a0552c8aacf02b321f859779e2e25373afd823436d"
+  "hash": "225546f0073c50ddbc21f09134942a101817a983384a3086eb9c8b56569a084c"
 }

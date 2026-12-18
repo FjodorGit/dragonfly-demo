@@ -9,6 +9,7 @@ pub struct SiteHealth {
     pub source: i64,
     pub site: String,
     pub refusals: i64,
+    pub refused_days: i64,
     pub last_refusal: Option<DateTime<Utc>>,
     pub outcomes: Vec<String>,
     /// healthy or demoted, if it ever changed.
@@ -47,7 +48,8 @@ impl Store {
     pub async fn site_health(&self) -> sqlx::Result<Vec<SiteHealth>> {
         sqlx::query_as!(
             SiteHealth,
-            r#"select s.id as source, s.site, coalesce(r.refusals, 0) as "refusals!", r.last_refusal,
+            r#"select s.id as source, s.site, coalesce(r.refusals, 0) as "refusals!",
+                      coalesce(r.refused_days, 0) as "refused_days!", r.last_refusal,
                       coalesce(r.outcomes, '{}') as "outcomes!", st.state as "state?", st.retry_at
                from source s
                left join site_refusals r on r.source_id = s.id

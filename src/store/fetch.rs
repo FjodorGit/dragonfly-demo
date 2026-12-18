@@ -28,8 +28,9 @@ pub struct FetchMember {
     /// the lead is the post itself.
     pub inline: bool,
     pub attempted: bool,
-    /// Refusals of its site since the site's last readable page, and the newest.
+    /// Refusals of its site since the site's last readable page, on how many days, and the newest.
     pub refusals: i64,
+    pub refused_days: i64,
     pub last_refusal: Option<DateTime<Utc>>,
 }
 
@@ -103,7 +104,8 @@ impl Store {
                     l.filing_accession, l.filing_form,
                     scr.method, scr.general, scr.question_ids,
                     coalesce(inl.inline, false) as "inline!",
-                    coalesce(sr.refusals, 0) as "refusals!", sr.last_refusal,
+                    coalesce(sr.refusals, 0) as "refusals!",
+                    coalesce(sr.refused_days, 0) as "refused_days!", sr.last_refusal,
                     exists (select 1 from source so join source_standing st on st.source_id = so.id
                             where so.site = l.site and st.company_id = $1 and st.state = 'followed') as "source!",
                     exists (select 1 from fetch_attempt f where f.lead_id = l.id and f.url = first.url) as "attempted!"
@@ -140,6 +142,7 @@ impl Store {
                 inline: r.inline,
                 attempted: r.attempted,
                 refusals: r.refusals,
+                refused_days: r.refused_days,
                 last_refusal: r.last_refusal,
             })
             .collect())

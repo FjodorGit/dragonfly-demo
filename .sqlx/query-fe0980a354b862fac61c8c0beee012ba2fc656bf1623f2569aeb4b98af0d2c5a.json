@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id as source, s.site, coalesce(r.refusals, 0) as \"refusals!\", r.last_refusal,\n                      coalesce(r.outcomes, '{}') as \"outcomes!\", st.state as \"state?\", st.retry_at\n               from source s\n               left join site_refusals r on r.source_id = s.id\n               left join source_standing st on st.source_id = s.id and st.company_id is null\n               where r.source_id is not null or st.state is not null\n               order by s.id",
+  "query": "select s.id as source, s.site, coalesce(r.refusals, 0) as \"refusals!\",\n                      coalesce(r.refused_days, 0) as \"refused_days!\", r.last_refusal,\n                      coalesce(r.outcomes, '{}') as \"outcomes!\", st.state as \"state?\", st.retry_at\n               from source s\n               left join site_refusals r on r.source_id = s.id\n               left join source_standing st on st.source_id = s.id and st.company_id is null\n               where r.source_id is not null or st.state is not null\n               order by s.id",
   "describe": {
     "columns": [
       {
@@ -33,6 +33,12 @@
       },
       {
         "ordinal": 3,
+        "name": "refused_days!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
         "name": "last_refusal",
         "type_info": "Timestamptz",
         "origin": {
@@ -43,13 +49,13 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "outcomes!",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "state?",
         "type_info": "Text",
         "origin": {
@@ -60,7 +66,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "retry_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -78,11 +84,12 @@
       false,
       false,
       null,
+      null,
       true,
       null,
       true,
       true
     ]
   },
-  "hash": "4d380d0ad3e0674671947f480f382d7083f16898c36b9d8396fa40f8d21eab4e"
+  "hash": "fe0980a354b862fac61c8c0beee012ba2fc656bf1623f2569aeb4b98af0d2c5a"
 }
