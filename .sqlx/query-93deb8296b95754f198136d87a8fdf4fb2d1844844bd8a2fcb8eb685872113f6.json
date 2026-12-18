@@ -1,0 +1,129 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id as \"id!\", statement as \"statement!\", quote as \"quote!\",\n                      attributed_to as \"attributed_to!\",\n                      value as \"value!\", scale, unit, period, source as \"source!\", published\n               from (select c.id, c.statement, c.quote, c.attributed_to,\n                            c.value::float8 as value, c.scale, c.unit, c.period,\n                            coalesce(l.filing_form, d.filing_form, s.site, d.kind) as source,\n                            d.published_at as published, e.general_relevance,\n                            row_number() over (partition by c.document_id order by c.id) as n\n                     from claim c\n                     join live_claim using (id)\n                     join extraction e on e.id = c.extraction_id\n                     join document d on d.id = c.document_id\n                     left join lead l on l.id = d.lead_id\n                     left join source s on s.id = d.source_id\n                     where c.company_id = $1 and c.value is not null\n                       and c.claim_type in ('result', 'guidance') and d.published_at >= $4\n                       and not exists (select 1 from current_figure_check k\n                                       where k.claim_id = c.id and k.standing <> 'current')) x\n               where n <= $3\n               order by general_relevance desc nulls last, id\n               limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "attributed_to!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "source!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "93deb8296b95754f198136d87a8fdf4fb2d1844844bd8a2fcb8eb685872113f6"
+}

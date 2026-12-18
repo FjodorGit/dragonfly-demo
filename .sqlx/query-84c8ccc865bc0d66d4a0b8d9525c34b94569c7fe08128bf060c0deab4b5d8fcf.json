@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update search_query set last_success_at = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84c8ccc865bc0d66d4a0b8d9525c34b94569c7fe08128bf060c0deab4b5d8fcf"
+}

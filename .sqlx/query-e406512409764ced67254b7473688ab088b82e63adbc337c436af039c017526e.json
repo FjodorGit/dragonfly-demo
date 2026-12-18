@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select site as \"site!\", title, quote as \"quote!\", url as \"url!\" from (\n                 select *, row_number() over (partition by site order by relevance desc nulls last, id) as n\n                 from (select distinct on (d.id)\n                              coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as site,\n                              d.title, c.quote, d.url, c.id, e.general_relevance as relevance\n                       from claim c join live_claim using (id)\n                       join extraction e on e.id = c.extraction_id\n                       join document d on d.id = c.document_id\n                       left join source s on s.id = d.source_id\n                       where c.company_id = $1\n                       order by d.id, c.id) one_per_document) x\n               where site = any($2) and n <= $3\n               order by site, n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "url!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "e406512409764ced67254b7473688ab088b82e63adbc337c436af039c017526e"
+}

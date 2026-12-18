@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select sc.subquestion_id as \"subquestion_id!\", coalesce(cf.fact_id, -c.id) as \"fact!\",\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as \"site!\",\n                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),\n                               d.kind in ('annual_report', 'proxy_statement')) as \"own_report!\",\n                      c.claim_type, d.published_at as published\n               from subquestion_claim sc\n               join claim c on c.id = sc.claim_id\n               left join claim_fact cf on cf.claim_id = c.id\n               join document d on d.id = c.document_id\n               join company co on co.id = c.company_id\n               left join lead l on l.id = d.lead_id\n               left join source s on s.id = d.source_id\n               where c.company_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subquestion_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "subquestion_claim",
+            "name": "subquestion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fact!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "own_report!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "claim_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "2396bea13b51b4cf0aef671fec183b0d9d063ace79d185728ddb361263826ece"
+}

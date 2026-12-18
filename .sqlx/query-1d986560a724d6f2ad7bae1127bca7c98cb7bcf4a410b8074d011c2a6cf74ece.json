@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entry_run set status = 'error', error = 'abandoned', finished_at = now()\n             where status = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1d986560a724d6f2ad7bae1127bca7c98cb7bcf4a410b8074d011c2a6cf74ece"
+}

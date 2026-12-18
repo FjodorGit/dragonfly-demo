@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select l.id, l.site, l.title, l.snippet, l.published_at, l.filing_cik, l.filing_form\n             from lead l\n             where exists (\n                 select 1 from lead_sighting s\n                 join entry_run r on r.id = s.entry_run_id\n                 join search_query q on q.id = r.search_query_id\n                 where s.lead_id = l.id and q.company_id = $1)\n               and not exists (\n                 select 1 from lead_screen x where x.lead_id = l.id and x.company_id = $1\n                   and x.rule_version = $3\n                   and x.screened_at > coalesce((select max(q.created_at) from question q\n                                                 where q.company_id = $1 and q.active), '-infinity'))\n             order by l.published_at desc nulls last, l.id\n             limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "site",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "snippet",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "snippet"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "filing_cik",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "filing_cik"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "filing_form",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "filing_form"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "62982b421948498c97f06438b004f06f5384033c08c7172a0a1d02350c1e4896"
+}

@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with docs as (\n                 select distinct d.id, coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as site,\n                        d.kind, d.published_at\n                 from claim c join live_claim using (id)\n                 join document d on d.id = c.document_id\n                 left join source s on s.id = d.source_id\n                 where c.company_id = $1),\n               sites as (\n                 select site, count(*) as documents, count(*) filter (where kind = 'post') as posts\n                 from docs group by site),\n               fetches as (\n                 select s.site, count(*) as fetched,\n                        count(*) filter (where h.host <> s.site) as redirected,\n                        count(distinct h.host) filter (where h.host <> s.site) as redirect_hosts\n                 from fetch_attempt f\n                 join source s on s.id = f.source_id\n                 cross join lateral (select substring(coalesce(f.final_url, f.url) from '://(?:www\\.)?([^/:]+)') as host) h\n                 where f.outcome = 'ok'\n                 group by s.site),\n               per_fact as (\n                 select dc.site, cf.fact_id, min(dc.published_at) as first\n                 from claim c join live_claim using (id)\n                 join claim_fact cf on cf.claim_id = c.id\n                 join docs dc on dc.id = c.document_id\n                 where c.company_id = $1\n                 group by dc.site, cf.fact_id),\n               shared as (\n                 select p.site, count(*) as shared_facts,\n                        count(*) filter (where exists (select 1 from per_fact o\n                                                       where o.fact_id = p.fact_id and o.site <> p.site\n                                                         and o.first < p.first)) as repeated_facts\n                 from per_fact p\n                 where exists (select 1 from per_fact o where o.fact_id = p.fact_id and o.site <> p.site)\n                 group by p.site)\n               select s.site as \"site!\", s.documents as \"documents!\", s.posts as \"posts!\",\n                      coalesce(f.fetched, 0) as \"fetched!\", coalesce(f.redirected, 0) as \"redirected!\",\n                      coalesce(f.redirect_hosts, 0) as \"redirect_hosts!\",\n                      coalesce(sh.shared_facts, 0) as \"shared_facts!\",\n                      coalesce(sh.repeated_facts, 0) as \"repeated_facts!\"\n               from sites s\n               left join fetches f on f.site = s.site\n               left join shared sh on sh.site = s.site\n               where not $3 or not exists (select 1 from current_source_tier t\n                                           where t.site = s.site and t.rule_version = $2)\n               order by s.documents desc, s.site",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "documents!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "posts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "fetched!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "redirected!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "redirect_hosts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "shared_facts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "repeated_facts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "287d0b3de1ed28111290f154dfeac8e469cef604e0e604b5dc50f857b3bf4025"
+}

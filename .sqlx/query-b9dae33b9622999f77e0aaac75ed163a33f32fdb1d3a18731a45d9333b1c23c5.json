@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with matches as (\n                select id, name, cik, case\n                    when id::text = $1 then 1\n                    when lower(name) = lower($1) or exists (\n                        select 1 from unnest(tickers || aliases) t where lower(t) = lower($1)) then 2\n                    when strpos(lower(name), lower($1)) > 0 then 3\n                end as priority from company)\n             select id, name, cik from matches where priority = (select min(priority) from matches) order by id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cik",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "cik"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "b9dae33b9622999f77e0aaac75ed163a33f32fdb1d3a18731a45d9333b1c23c5"
+}

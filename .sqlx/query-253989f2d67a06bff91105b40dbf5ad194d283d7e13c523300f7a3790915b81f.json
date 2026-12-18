@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id as \"claim!\", l.id is not null as \"live!\", k.standing\n               from unnest($1::bigint[]) as i(id)\n               left join live_claim l on l.id = i.id\n               left join current_figure_check k on k.claim_id = i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "claim!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "standing",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "current_figure_check",
+            "name": "standing"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "253989f2d67a06bff91105b40dbf5ad194d283d7e13c523300f7a3790915b81f"
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into claim_subquestion (claim_id, subquestion_id, helps, reason, model_call_id, rule_version)\n                 select $1, o.id, l.id is not null, l.reason, $5, $6\n                 from unnest($2::bigint[]) as o(id)\n                 left join unnest($3::bigint[], $4::text[]) as l(id, reason) on l.id = o.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Int8Array",
+        "TextArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb03e8dfd7acf4daf6c2de7be8f6400ca7e75f1fb184cb3598321d1383fc68e7"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entity set description = coalesce($2, description), quote = $3, document_id = $4,\n                         aliases = case when $3 = any(aliases) then aliases else aliases || $3 end\n                     where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4f5083e9bde64438b89841cddd58a88f5f3f8ac5a11d705d4d96e262c0d0842"
+}

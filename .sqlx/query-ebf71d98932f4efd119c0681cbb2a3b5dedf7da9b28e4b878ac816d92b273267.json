@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with a as (update lead_sighting set lead_id = $2 where lead_id = $1),\n                  b as (update lead_screen set lead_id = $2 where lead_id = $1),\n                  c as (update lead_story set lead_id = $2 where lead_id = $1),\n                  d as (update fetch_attempt set lead_id = $2 where lead_id = $1),\n                  e as (update document set lead_id = $2 where lead_id = $1)\n             update source set discovered_via_lead = $2 where discovered_via_lead = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebf71d98932f4efd119c0681cbb2a3b5dedf7da9b28e4b878ac816d92b273267"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id from claim c\n               join live_claim using (id)\n               join document d on d.id = c.document_id\n               where c.metric_id = $1 and c.value is not null\n               order by coalesce(d.published_at, d.fetched_at), c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aff26187ae36a1fc819ab7317e86cf539073e164c116f3fe3dfae55507ebe090"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into claim_fact (claim_id, fact_id, origin, model_call_id, rule_version)\n                     values ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1648233564a82a83abd9b73bac032ca399fbcb949d2d421da41702d74a828d79"
+}

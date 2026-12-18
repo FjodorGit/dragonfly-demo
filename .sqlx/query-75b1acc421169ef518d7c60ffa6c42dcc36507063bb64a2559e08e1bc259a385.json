@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, c.document_id\n               from claim c\n               join live_claim using (id)\n               join extraction e on e.id = c.extraction_id\n               join document d on d.id = c.document_id\n               where c.company_id = $1\n                 and ($2::bigint is null or exists (select 1 from subquestion_claim sc\n                                                    where sc.claim_id = c.id and sc.subquestion_id = $2))\n                 and ($3::bigint is null or exists (select 1 from claim_topic ct\n                                                    where ct.claim_id = c.id and ct.topic_id = $3))\n                 and ($4::text is null or to_tsvector('english', c.statement || ' ' || c.quote)\n                                          @@ websearch_to_tsquery('english', $4))\n                 and ($5::text is null or c.claim_type = $5)\n                 and ($6::timestamptz is null or coalesce(d.published_at, d.fetched_at) >= $6)\n               order by (select eq.relevance from extraction_question eq\n                         join subquestion s on s.question_id = eq.question_id\n                         where eq.extraction_id = e.id and s.id = $2) desc nulls last,\n                        coalesce(d.published_at, d.fetched_at) desc, c.id desc\n               limit $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "document_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "document_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "75b1acc421169ef518d7c60ffa6c42dcc36507063bb64a2559e08e1bc259a385"
+}

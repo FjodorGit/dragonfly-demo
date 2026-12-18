@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct on (d.kind) d.kind, m.model as \"model?\", d.created_at\n             from decision d left join model_call m on m.id = d.model_call_id\n             where d.company_id = $1 and d.kind = any($2)\n             order by d.kind, d.id desc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "model?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_call",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "decision",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bc1a0148da468fbcc3ae325dd6a734d98642a69081d38fe007796e8992144694"
+}

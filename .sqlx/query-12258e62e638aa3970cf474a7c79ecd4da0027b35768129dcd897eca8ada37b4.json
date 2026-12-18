@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with current as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 order by ls.lead_id, ls.id desc),\n               sized as (select story_id, count(*) as n from current group by story_id)\n             select l.id as lead, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at, true as \"filing!\"\n             from current c\n             join sized z using (story_id)\n             join lead l on l.id = c.lead_id\n             where z.n > 1 and l.filing_accession is not null\n             order by l.published_at nulls last, l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lead",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "filing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "12258e62e638aa3970cf474a7c79ecd4da0027b35768129dcd897eca8ada37b4"
+}

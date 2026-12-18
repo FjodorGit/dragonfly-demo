@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.document_id as document, c.statement, c.quote, c.claim_type,\n                      c.subject_name as subject, c.attributed_to, c.rejection,\n                      case when c.value is not null then\n                        concat_ws(' ', coalesce(m.name, '?') || ':', c.value::text,\n                                  nullif(c.scale, 'one'), c.unit, nullif(c.period, ''), nullif('(' || c.basis || ')', '()'))\n                      end as figure,\n                      coalesce((select array_agg(t.name || case when t.state = 'proposed' then '*' else '' end order by t.name)\n                                from claim_topic ct join topic t on t.id = ct.topic_id\n                                where ct.claim_id = c.id), '{}') as \"topics!\"\n             from claim c join extraction e on e.id = c.extraction_id\n             left join metric m on m.id = c.metric_id\n             where e.run_id = $1 order by c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "claim_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "subject_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attributed_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rejection",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "rejection"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "figure",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "topics!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "48dc22ee30b727d60638fe48074302f26c37c8eef860c503fbfc9d3425996a90"
+}

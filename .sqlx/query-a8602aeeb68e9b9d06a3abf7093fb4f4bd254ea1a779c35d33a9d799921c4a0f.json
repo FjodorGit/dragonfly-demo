@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update claim set subject_entity = $1 where subject_entity = any($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8602aeeb68e9b9d06a3abf7093fb4f4bd254ea1a779c35d33a9d799921c4a0f"
+}

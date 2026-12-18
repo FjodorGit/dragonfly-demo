@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select f.id, f.statement, x.metric_id as \"metric_id?\", x.value as \"value?\"\n               from fact f\n               left join lateral (\n                 select c.metric_id, (c.value * case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                                   when 'billion' then 1e9 when 'trillion' then 1e12\n                                                   else 1 end)::float8 as value\n                 from claim_fact cf join claim c on c.id = cf.claim_id\n                 where cf.fact_id = f.id and c.metric_id is not null and c.value is not null\n                 order by c.id limit 1) x on true\n               where f.company_id = $1\n               order by f.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fact",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fact",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "metric_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "metric_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value?",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f79f9da2a01f28b51c45539166d4d814be238afebb96af92dc0b410ac08e3191"
+}

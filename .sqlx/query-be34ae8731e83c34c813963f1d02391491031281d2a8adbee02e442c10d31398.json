@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update job_run set finished_at = now(), failed = $2, error = $3 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be34ae8731e83c34c813963f1d02391491031281d2a8adbee02e442c10d31398"
+}

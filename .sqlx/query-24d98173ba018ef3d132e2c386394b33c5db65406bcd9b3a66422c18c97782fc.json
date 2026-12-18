@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into analysis_citation (analysis_id, claim_id, subquestion_id) values ($1, $2, $3)\n                 on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24d98173ba018ef3d132e2c386394b33c5db65406bcd9b3a66422c18c97782fc"
+}

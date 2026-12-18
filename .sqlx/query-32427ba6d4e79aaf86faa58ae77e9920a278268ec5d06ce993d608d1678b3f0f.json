@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with a as (select id, question_id, created_at from analysis where id = $1),\n               linked as (\n                 select coalesce(cf.fact_id, -cs.claim_id) as fact, cs.claim_id,\n                        min(cs.created_at) over (partition by coalesce(cf.fact_id, -cs.claim_id)) as first_link\n                 from claim_subquestion cs\n                 join subquestion s on s.id = cs.subquestion_id and s.active\n                 join a on a.question_id = s.question_id\n                 join live_claim l on l.id = cs.claim_id\n                 left join claim_fact cf on cf.claim_id = cs.claim_id\n                 where cs.helps),\n               cited as (\n                 select coalesce(cf.fact_id, -ac.claim_id) as fact\n                 from analysis_citation ac left join claim_fact cf on cf.claim_id = ac.claim_id\n                 where ac.analysis_id = $1)\n               select distinct l.fact as \"fact!\", l.claim_id, l.first_link\n               from linked l, a\n               where l.first_link > a.created_at and l.fact not in (select fact from cited)\n               order by l.first_link desc, 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fact!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "claim_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim_subquestion",
+            "name": "claim_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "first_link",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "32427ba6d4e79aaf86faa58ae77e9920a278268ec5d06ce993d608d1678b3f0f"
+}

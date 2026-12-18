@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id as \"id!\", statement as \"statement!\", claim_type as \"claim_type!\",\n                      topics as \"topics!\", site as \"site!\", published\n               from (select c.id, c.statement, c.claim_type, e.general_relevance,\n                            coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as site,\n                            d.published_at::date as published,\n                            coalesce((select array_agg(t.name order by t.name) from claim_topic ct\n                                      join topic t on t.id = ct.topic_id where ct.claim_id = c.id),\n                                     '{}') as topics,\n                            row_number() over (partition by c.document_id order by c.id) as n\n                     from claim c\n                     join live_claim using (id)\n                     join extraction e on e.id = c.extraction_id\n                     join document d on d.id = c.document_id\n                     left join source s on s.id = d.source_id\n                     where c.company_id = $1\n                       and e.general_relevance is not null) x\n               where n <= $3\n               order by general_relevance desc, id\n               limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "claim_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "topics!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "published",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "71551514e03d7ea318d6da4f1e6db0278be96cd2f792e78bead9b04ad979f558"
+}

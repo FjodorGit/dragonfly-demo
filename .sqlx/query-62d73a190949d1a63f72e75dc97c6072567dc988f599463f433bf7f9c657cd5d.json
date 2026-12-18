@@ -1,0 +1,185 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with figure as (\n                 select c.*, (case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                          when 'billion' then 1e9 when 'trillion' then 1e12\n                                          else 1 end)::float8 as factor\n                 from claim c join live_claim using (id)\n                 where c.company_id = $1 and c.value is not null and c.metric_id is not null),\n               open as (\n                 select f.metric_id from figure f left join current_figure_check k on k.claim_id = f.id\n                 group by f.metric_id\n                 having count(distinct f.value * f.factor::numeric) > 1 and bool_or(k.rule_version is distinct from $3))\n               select f.id as \"id!\", f.statement as \"statement!\", f.quote as \"quote!\",\n                      f.claim_type as \"claim_type!\", f.attributed_to as \"attributed_to!\",\n                      f.metric_id as \"metric!\", f.value::float8 as \"value!\", f.factor as \"factor!\",\n                      f.scale, f.unit, f.period, f.basis, f.stated_on,\n                      d.published_at::date as published,\n                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),\n                               d.kind in ('annual_report', 'proxy_statement')) as \"own_report!\",\n                      exists (select 1 from current_source_tier t\n                              where t.site = coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'))\n                                and t.tier in ('farm', 'social', 'relay')) as \"weak!\"\n               from figure f\n               join open o on o.metric_id = f.metric_id\n               join document d on d.id = f.document_id\n               join company co on co.id = f.company_id\n               left join lead l on l.id = d.lead_id\n               left join source s on s.id = d.source_id\n               order by f.metric_id, d.published_at desc nulls last, f.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "claim_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "attributed_to!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "metric!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "metric_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "value!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "factor!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "basis",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "basis"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "stated_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "stated_on"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "published",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "own_report!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "weak!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "62d73a190949d1a63f72e75dc97c6072567dc988f599463f433bf7f9c657cd5d"
+}

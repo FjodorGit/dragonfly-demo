@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with current as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 and (select verdict from lead_screen x\n                     where x.company_id = $1 and x.lead_id = ls.lead_id order by x.id desc limit 1) = 'follow'\n                 order by ls.lead_id, ls.id desc),\n             available as (\n                 select d.id, cur.story_id, d.filing_accession, d.filing_form\n                 from document d left join current cur on cur.lead_id = d.lead_id\n                 where (cur.story_id is not null or (d.company_id = $1 and d.lead_id is null))\n                   and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement'))\n             select d.id, d.kind, d.filing_form, case when regexp_replace(l.filing_form, '/A$', '') <> all($2) then l.filing_filer end as \"filer?\",\n                    coalesce(l.site, substring(d.url from '://(?:www\\.)?([^/:]+)')) as site,\n                    d.title, d.text, d.published_at,\n                    coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),\n                             d.kind in ('annual_report', 'proxy_statement')) as \"own!\",\n                    a.story_id as \"story?\"\n             from available a join document d on d.id = a.id\n             left join lead l on l.id = d.lead_id\n             join company co on co.id = $1\n             left join lateral (\n                 select e.rule_version from extraction e join extraction_run r on r.id = e.run_id\n                 where e.document_id = d.id and r.company_id = $1 and r.purpose = 'main' and e.error is null\n                 order by e.id desc limit 1) last_read on true\n             where ($3::boolean is null or ($3 and last_read.rule_version is null)\n                    or (not $3 and last_read.rule_version <> $4))\n               and not exists (select 1 from available o where o.id < a.id\n                                 and o.filing_accession = a.filing_accession and o.filing_form = a.filing_form)\n             order by d.published_at nulls last, d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "filing_form",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "filing_form"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "filer?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "site",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "story?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead_story",
+            "name": "story_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      false,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "6eddc1ca98abc5b02429261c5d50e6a7795aff8bd812f69aac97a7c3597ea462"
+}

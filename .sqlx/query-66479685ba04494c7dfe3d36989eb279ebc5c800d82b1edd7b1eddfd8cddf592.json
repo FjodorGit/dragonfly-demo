@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entity set aliases = $2, search_name = nullif($3, '') where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66479685ba04494c7dfe3d36989eb279ebc5c800d82b1edd7b1eddfd8cddf592"
+}

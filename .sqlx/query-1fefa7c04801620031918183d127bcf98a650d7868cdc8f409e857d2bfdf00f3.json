@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update lead_sighting set via = url, url = $2 where lead_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fefa7c04801620031918183d127bcf98a650d7868cdc8f409e857d2bfdf00f3"
+}

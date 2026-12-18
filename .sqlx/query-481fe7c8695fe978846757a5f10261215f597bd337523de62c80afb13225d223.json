@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select 'topic' as \"kind!\", t.name as \"name!\", t.state as \"state!\", null::text as unit,\n                      count(c.id) as \"claims!\", count(distinct coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url)) as \"sources!\"\n             from topic t\n             left join claim_topic ct on ct.topic_id = t.id\n             left join claim c on c.id = ct.claim_id and c.rejection is null\n             left join document d on d.id = c.document_id\n             left join source s on s.id = d.source_id\n             where t.run_id = $1 group by t.id\n             union all\n             select 'metric', m.name, m.state, m.unit,\n                    count(c.id), count(distinct coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url))\n             from metric m\n             left join claim c on c.metric_id = m.id and c.rejection is null\n             left join document d on d.id = c.document_id\n             left join source s on s.id = d.source_id\n             where m.run_id = $1 group by m.id\n             order by 1 desc, 5 desc, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "claims!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "sources!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "481fe7c8695fe978846757a5f10261215f597bd337523de62c80afb13225d223"
+}

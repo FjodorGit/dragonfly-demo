@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select k.claim_id as \"claim_id!\", k.standing as \"standing!\", q.name as quantity,\n                      array_agg(o.claim_id order by o.standing = 'current' desc, o.stated_on desc nulls last,\n                                d.published_at desc nulls last, o.claim_id) as \"against!\"\n               from current_figure_check k\n               join disputed_quantity q on q.id = k.quantity_id\n               join current_figure_check o on o.quantity_id = k.quantity_id and o.standing in ('current', 'disputed', 'unverified')\n                 and (o.low > k.high or o.high < k.low)\n               join live_claim l on l.id = o.claim_id\n               join claim c on c.id = o.claim_id\n               join document d on d.id = c.document_id\n               where k.claim_id = any($1) and k.standing <> 'current'\n               group by k.claim_id, k.standing, q.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "claim_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "current_figure_check",
+            "name": "claim_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "standing!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "current_figure_check",
+            "name": "standing"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quantity",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disputed_quantity",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "against!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "9bd4a4f5144ac313f30cd1f972277943fa023c66d3208ae07b134a7965231aa1"
+}

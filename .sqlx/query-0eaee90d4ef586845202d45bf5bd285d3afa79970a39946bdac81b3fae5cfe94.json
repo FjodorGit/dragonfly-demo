@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update search_query q set active = false\n             where q.company_id = $1 and q.entry_point = 'feed' and q.active\n               and not exists (select 1 from source s join source_standing st on st.source_id = s.id\n                               where s.feed_url = q.phrase and st.company_id = $1 and st.state = 'followed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0eaee90d4ef586845202d45bf5bd285d3afa79970a39946bdac81b3fae5cfe94"
+}

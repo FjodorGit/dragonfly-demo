@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, c.statement, c.quote, c.claim_type, c.attributed_to, c.period,\n                      d.published_at::date::text as published, m.ids as \"missing!\"\n               from claim c\n               join live_claim using (id)\n               join extraction e on e.id = c.extraction_id\n               join document d on d.id = c.document_id\n               cross join lateral (\n                 select array_agg(s.id order by s.id) as ids\n                 from subquestion s join question q on q.id = s.question_id\n                 where q.company_id = $1 and q.active and s.active\n                   and not exists (select 1 from claim_subquestion cs\n                                   where cs.claim_id = c.id and cs.subquestion_id = s.id)) m\n               where c.company_id = $1 and m.ids is not null\n               order by greatest(e.general_relevance,\n                                 (select max(q.relevance) from extraction_question q\n                                  where q.extraction_id = e.id)) desc nulls last, c.id\n               limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "claim_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "attributed_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "published",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "missing!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "9c184f0789145c332464750d5d41e6d6f286861524fe0dc8b3654d7f1ea4476f"
+}

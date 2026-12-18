@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select purpose from extraction_run where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "purpose",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extraction_run",
+            "name": "purpose"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82e7a3059717ae9fc4bad7579411bec7035f1843282b62b5658bad0fa4088f29"
+}

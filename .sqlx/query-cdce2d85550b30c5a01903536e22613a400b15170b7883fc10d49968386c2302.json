@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t.id, t.name, t.aliases, null::text as \"unit?\" from topic t\n                 where t.company_id = $1 and t.run_id is not distinct from $2 and t.state <> 'retired'\n                 order by (select count(*) from claim_topic ct join claim c on c.id = ct.claim_id\n                           where ct.topic_id = t.id and c.rejection is null) desc, t.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "aliases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "aliases"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unit?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "cdce2d85550b30c5a01903536e22613a400b15170b7883fc10d49968386c2302"
+}

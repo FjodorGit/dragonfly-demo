@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update search_query set entity_id = $1 where entity_id = any($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4531f6f25078bbf4afe21c70c957175c2bbb389aa0b08fd89522131ab0f9c2b7"
+}

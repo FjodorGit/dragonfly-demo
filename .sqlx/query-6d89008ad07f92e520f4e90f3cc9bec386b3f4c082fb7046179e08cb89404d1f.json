@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.id as source, s.site, s.feed_url, s.feed_checked_at\n               from source_standing st join source s on s.id = st.source_id\n               where st.company_id = $1 and st.state = 'followed'\n               order by s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "source",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "site",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "feed_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source",
+            "name": "feed_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "feed_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "source",
+            "name": "feed_checked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "6d89008ad07f92e520f4e90f3cc9bec386b3f4c082fb7046179e08cb89404d1f"
+}

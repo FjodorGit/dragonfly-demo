@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select relation, name, sitelinks, description, search_name, document_id is not null as \"from_filing!\"\n             from entity where company_id = $1 order by id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "relation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "relation"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sitelinks",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "sitelinks"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "search_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "search_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "from_filing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "22f5a7882cf733d7178932f670462d21d982abb1504b3f6a0e4819045eae4782"
+}

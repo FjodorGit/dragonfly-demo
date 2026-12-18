@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with figure as (\n                 select k.claim_id, k.quantity_id, k.high >= $3 * k.low and k.low > 0 as lower_bound,\n                        c.value::float8 * (case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                                        when 'billion' then 1e9 when 'trillion' then 1e12\n                                                        else 1 end) as value\n                 from current_figure_check k\n                 join live_claim l on l.id = k.claim_id\n                 join claim c on c.id = k.claim_id\n                 where k.standing = 'current' and c.value is not null),\n               -- \"More than 400\" agrees with 3,722, but far below every other figure it ends no span.\n               shown as (\n                 select f.*, not (f.lower_bound\n                   and exists (select 1 from figure o where o.quantity_id = f.quantity_id and o.value > f.value)\n                   and not exists (select 1 from figure o where o.quantity_id = f.quantity_id\n                                   and o.value > f.value and o.value <= $4 * f.value)) as ends\n                 from figure f)\n               select f.claim_id as \"claim_id!\", q.name as \"quantity!\",\n                      least(case when f.ends then f.value end, min(o.value)) / (f.value / c.value::float8) as \"low!\",\n                      greatest(case when f.ends then f.value end, max(o.value)) / (f.value / c.value::float8) as \"high!\",\n                      array_agg(o.claim_id order by o.value, o.claim_id)\n                        filter (where abs(o.value - f.value) > $2 * greatest(abs(o.value), abs(f.value))) as \"claims!\"\n               from shown f\n               join claim c on c.id = f.claim_id\n               join disputed_quantity q on q.id = f.quantity_id\n               join shown o on o.quantity_id = f.quantity_id and o.claim_id <> f.claim_id and o.ends\n               where f.claim_id = any($1) and c.value <> 0\n               group by f.claim_id, f.value, f.ends, c.value, q.name\n               having bool_or(abs(o.value - f.value) > $2 * greatest(abs(o.value), abs(f.value)))\n                  and greatest(case when f.ends then f.value end, max(o.value))\n                      - least(case when f.ends then f.value end, min(o.value))\n                      > $2 * greatest(abs(max(o.value)), abs(f.value))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "claim_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "current_figure_check",
+            "name": "claim_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disputed_quantity",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "low!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "high!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "claims!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Float8",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "04d8c7d2a90222993af4ff070fdd12b52ed203bbb3592821c8cba9228f727704"
+}

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into entity (company_id, name, relation, description, quote, document_id, cik, origin)\n                 values ($1, $2, 'peer', $3, $2, $4, $5, 'filing')\n                 on conflict (company_id, relation, name) do update set\n                     description = excluded.description, document_id = excluded.document_id, cik = excluded.cik\n                 returning (xmax = 0) as \"inserted!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inserted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8f1358b4a8aaaae421834adf738824a0080dcf0ab4434866c31b517ff728044d"
+}

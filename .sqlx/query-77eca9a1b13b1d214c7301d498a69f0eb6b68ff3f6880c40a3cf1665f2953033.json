@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select e.id, e.relation, e.name, e.description as detail, e.quote as \"quote!\",\n                      d.url as \"url?\", d.filing_form as form, d.published_at as published\n               from entity e\n               left join document d on d.id = e.document_id\n               where e.company_id = $1 and e.quote is not null\n                 and e.relation in ('segment', 'product', 'executive', 'competitor', 'partner', 'peer')\n               order by e.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "relation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "relation"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "detail",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "quote!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "form",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "filing_form"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "77eca9a1b13b1d214c7301d498a69f0eb6b68ff3f6880c40a3cf1665f2953033"
+}

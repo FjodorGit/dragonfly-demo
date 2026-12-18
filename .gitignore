@@ -115,3 +115,7 @@ reports/
 eval/*/report.md
 eval/*/scores.md
 docs/RUST_AUDIT.md
+
+# Deployment secrets
+/deploy/secrets/
+result

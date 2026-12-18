@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select f.outcome, count(*) as \"attempts!\", count(distinct f.source_id) as \"sites!\"\n             from fetch_attempt f join story s on s.id = f.story_id\n             where s.company_id = $1 group by f.outcome order by 2 desc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fetch_attempt",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attempts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "sites!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "9747e65bd4fdc7d0d05c70a636c29ec505ee8908b9cd2ba60970e59c4015e66c"
+}

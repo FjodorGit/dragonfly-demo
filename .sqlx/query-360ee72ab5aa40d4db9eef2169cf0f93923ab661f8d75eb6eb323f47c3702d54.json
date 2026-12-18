@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select name, tickers, aliases, websites, cik, updated_at from company where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tickers",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "tickers"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "aliases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "aliases"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "websites",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "websites"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "cik",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "cik"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "360ee72ab5aa40d4db9eef2169cf0f93923ab661f8d75eb6eb323f47c3702d54"
+}

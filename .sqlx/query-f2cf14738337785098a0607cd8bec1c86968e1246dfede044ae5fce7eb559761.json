@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select array(select unnest(websites)) as \"w!\" from company where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "w!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f2cf14738337785098a0607cd8bec1c86968e1246dfede044ae5fce7eb559761"
+}

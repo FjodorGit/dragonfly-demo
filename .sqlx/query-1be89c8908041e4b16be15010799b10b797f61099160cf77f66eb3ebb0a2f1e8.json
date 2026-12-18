@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select statement as \"statement!\", claims as \"claims!\", origins as \"origins!\", sites as \"sites!\"\n               from fact_support where company_id = $1 and claims > 1\n               order by sites desc, claims desc, id limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "statement!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fact_support",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "claims!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fact_support",
+            "name": "claims"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origins!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fact_support",
+            "name": "origins"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sites!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fact_support",
+            "name": "sites"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1be89c8908041e4b16be15010799b10b797f61099160cf77f66eb3ebb0a2f1e8"
+}

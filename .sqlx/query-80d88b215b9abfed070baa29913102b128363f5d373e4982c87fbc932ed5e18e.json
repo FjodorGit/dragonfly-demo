@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select l.id as lead, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at,\n                    l.filing_accession is not null as \"filing!\"\n             from lead l\n             where (select x.verdict from lead_screen x\n                    where x.lead_id = l.id and x.company_id = $1\n                    order by x.id desc limit 1) = 'follow'\n               and not exists (\n                 select 1 from lead_story ls join story s on s.id = ls.story_id\n                 where ls.lead_id = l.id and s.company_id = $1)\n             order by l.published_at nulls last, l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lead",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "filing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "80d88b215b9abfed070baa29913102b128363f5d373e4982c87fbc932ed5e18e"
+}

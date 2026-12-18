@@ -1,0 +1,158 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select d.id, d.url, coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)')) as site,\n                      d.title, d.kind, d.filing_form,\n                      d.published_at as published, d.fetched_at as \"fetched!\",\n                      x.summary as \"summary?\", x.general_relevance as \"general_relevance?\",\n                      x.general_reason as \"general_reason?\",\n                      (select count(*) from claim c where c.extraction_id = x.id and c.rejection is null)\n                          as \"claims!\",\n                      coalesce((select array_agg(eq.question_id || ':' || eq.relevance order by eq.question_id)\n                                from extraction_question eq where eq.extraction_id = x.id), '{}')\n                          as \"question_relevance!\"\n               from document d\n               left join source s on s.id = d.source_id\n               left join lateral (select e.id, e.summary, e.general_relevance, e.general_reason\n                                  from extraction e\n                                  join extraction_run r on r.id = e.run_id and r.purpose = 'main'\n                                  where e.document_id = d.id and r.company_id = $1 and e.error is null\n                                  order by e.id desc limit 1) x on true\n               where (d.company_id = $1 or x.id is not null) and d.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "site",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "filing_form",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "filing_form"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "fetched!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "fetched_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "summary?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extraction",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "general_relevance?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "extraction",
+            "name": "general_relevance"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "general_reason?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extraction",
+            "name": "general_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "claims!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "question_relevance!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "acbc0a35e75b0a4807bcb767c617b020307e26a4da2c22938a6a64c79299ee8c"
+}

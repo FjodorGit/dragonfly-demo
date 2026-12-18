@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct s.question_id, coalesce(cf.fact_id, -sc.claim_id) as \"fact!\"\n               from subquestion_claim sc\n               join subquestion s on s.id = sc.subquestion_id\n               join question q on q.id = s.question_id and q.active\n               left join claim_fact cf on cf.claim_id = sc.claim_id\n               where q.company_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "question_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "subquestion",
+            "name": "question_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fact!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6f8d5fb24d2b7ebab68453ddaf4b2319a5e05b45ef17416a7f705069c52588ff"
+}

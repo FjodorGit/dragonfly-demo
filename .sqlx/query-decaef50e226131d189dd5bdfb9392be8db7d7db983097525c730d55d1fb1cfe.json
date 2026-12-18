@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select inputs from decision\n               where company_id = $1 and kind = $2 and rule_version = $3\n               order by id desc limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inputs",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "decision",
+            "name": "inputs"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "decaef50e226131d189dd5bdfb9392be8db7d7db983097525c730d55d1fb1cfe"
+}

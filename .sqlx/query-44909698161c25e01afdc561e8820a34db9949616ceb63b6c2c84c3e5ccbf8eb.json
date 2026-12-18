@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct n as \"n!\" from (\n                 select unnest(array[name] || aliases || tickers) as n from company where id = $1\n                 union all\n                 select unnest(array[name, search_name] || aliases) from entity\n                 where company_id = $1 and relation in ('product', 'subsidiary', 'segment', 'executive',\n                       'board_member', 'founder', 'competitor', 'partner')) names\n             where n is not null and length(n) >= 3\n             order by 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "44909698161c25e01afdc561e8820a34db9949616ceb63b6c2c84c3e5ccbf8eb"
+}

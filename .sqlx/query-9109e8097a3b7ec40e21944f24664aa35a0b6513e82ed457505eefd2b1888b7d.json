@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update document set text = $2, content_hash = encode(sha256(convert_to($2, 'UTF8')), 'hex')\n               where id = $1 and length($2) > length(text)\n                 and left($2, greatest(length(text) - 500, 0)) = left(text, greatest(length(text) - 500, 0))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9109e8097a3b7ec40e21944f24664aa35a0b6513e82ed457505eefd2b1888b7d"
+}

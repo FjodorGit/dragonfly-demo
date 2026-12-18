@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select verdict as \"verdict!\", created_at from analysis where id = $1 and verdict is not null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "verdict!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "analysis",
+            "name": "verdict"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "analysis",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "02558ddbd655f3c52c96815fc3ee1e8d49ed534773ed009ef25f362a881684fe"
+}

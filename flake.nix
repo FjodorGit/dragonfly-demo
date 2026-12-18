@@ -13,9 +13,11 @@
   };
 
   outputs =
-    inputs@{ flake-parts, ... }:
+    inputs@{ self, flake-parts, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
       imports = [ inputs.process-compose-flake.flakeModule ];
+
+      flake.nixosModules.default = import ./deploy/module.nix self;
 
       systems = [
         "x86_64-linux"
@@ -42,8 +44,90 @@
           dbName = "dragonfly";
           services = config.process-compose.services.services;
           postgres = services.postgres.postgres;
+
+          inherit (pkgs) lib;
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = rustToolchain;
+            rustc = rustToolchain;
+          };
+          webSource = lib.fileset.toSource {
+            root = ./web;
+            fileset = lib.fileset.difference ./web (
+              lib.fileset.unions [
+                (lib.fileset.maybeMissing ./web/node_modules)
+                (lib.fileset.maybeMissing ./web/dist)
+              ]
+            );
+          };
+          # Fixed-output, so it may fetch; update the hash when deno.lock changes.
+          webDeps = pkgs.stdenvNoCC.mkDerivation {
+            name = "dragonfly-web-deps";
+            src = lib.fileset.toSource {
+              root = ./web;
+              fileset = lib.fileset.unions [
+                ./web/package.json
+                ./web/deno.lock
+              ];
+            };
+            nativeBuildInputs = [ pkgs.deno ];
+            buildPhase = ''
+              export HOME=$TMPDIR DENO_DIR=$TMPDIR/deno
+              deno install --frozen
+              rm -f node_modules/.deno/.setup-cache.bin
+            '';
+            installPhase = "cp -r node_modules $out";
+            dontFixup = true;
+            outputHashMode = "recursive";
+            outputHash = "sha256-7OwmU7uHJzKFjf0PNJDQ0hsRZMNvKifcBpo/ANGweA4=";
+          };
         in
         {
+          packages = {
+            default = config.packages.dragonfly;
+
+            dragonfly = rustPlatform.buildRustPackage {
+              pname = "dragonfly";
+              version = "0.1.0";
+              src = lib.fileset.toSource {
+                root = ./.;
+                fileset = lib.fileset.unions [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                  ./src
+                  ./domain
+                  ./migrations
+                  ./.sqlx
+                ];
+              };
+              cargoLock.lockFile = ./Cargo.lock;
+              env.SQLX_OFFLINE = "true";
+              nativeBuildInputs = [
+                pkgs.pkg-config
+                pkgs.removeReferencesTo
+                rustPlatform.bindgenHook
+              ];
+              buildInputs = [ pkgs.aws-lc ];
+              # Panic locations name the toolchain's sources, which would keep it in the closure.
+              postFixup = "remove-references-to -t ${rustToolchain} $out/bin/dragonfly";
+              doCheck = false;
+            };
+
+            web = pkgs.stdenvNoCC.mkDerivation {
+              name = "dragonfly-web";
+              src = webSource;
+              nativeBuildInputs = [ pkgs.deno ];
+              buildPhase = ''
+                export HOME=$TMPDIR DENO_DIR=$TMPDIR/deno
+                cp -r ${webDeps} node_modules
+                chmod -R u+w node_modules
+                patchShebangs node_modules
+                deno task build
+              '';
+              installPhase = "cp -r dist $out";
+            };
+          };
+
+
           process-compose.services = {
             imports = [ inputs.services-flake.processComposeModules.default ];
 

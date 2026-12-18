@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select judgements, summary from answer_review where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "judgements",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "answer_review",
+            "name": "judgements"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "answer_review",
+            "name": "summary"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "5a378da2c8b9d8916ed887f697502c4dd662ba1cb8f45ab9a6cdec9bf5dc8803"
+}

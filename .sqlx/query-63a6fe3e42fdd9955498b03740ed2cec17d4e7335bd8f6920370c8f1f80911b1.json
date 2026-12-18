@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with current as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 order by ls.lead_id, ls.id desc)\n             select c.story_id as story, c.lead_id as lead, coalesce(l.title, left(l.snippet, 200)) as title,\n                    l.published_at, l.filing_accession is not null as \"filing!\"\n             from current c\n             join story s on s.id = c.story_id\n             join lead l on l.id = c.lead_id\n             where s.first_published_at is null or s.first_published_at >= $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "story",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead_story",
+            "name": "story_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "lead",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lead_story",
+            "name": "lead_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "filing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "63a6fe3e42fdd9955498b03740ed2cec17d4e7335bd8f6920370c8f1f80911b1"
+}

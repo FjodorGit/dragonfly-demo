@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with leads as (\n                 select distinct s.lead_id from lead_sighting s\n                 join entry_run r on r.id = s.entry_run_id\n                 join search_query q on q.id = r.search_query_id\n                 where q.company_id = $1),\n               latest as (\n                 select distinct on (x.lead_id) x.lead_id, x.verdict from lead_screen x\n                 where x.company_id = $1 order by x.lead_id, x.id desc)\n             select count(*) filter (where latest.verdict = 'follow') as \"follow!\",\n                    count(*) filter (where latest.verdict = 'skip') as \"skip!\",\n                    count(*) filter (where latest.verdict is null) as \"pending!\"\n             from leads left join latest using (lead_id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "follow!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "skip!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "pending!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "635027192e96e28ac79b317e9c5882cc67c03e4347b74da569865d555613cdca"
+}

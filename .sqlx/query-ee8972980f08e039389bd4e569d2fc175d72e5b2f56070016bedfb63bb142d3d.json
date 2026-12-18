@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with current as (\n                 select distinct on (ls.lead_id) ls.lead_id, ls.story_id\n                 from lead_story ls join story s on s.id = ls.story_id\n                 where s.company_id = $1 order by ls.lead_id, ls.id desc),\n               per_story as (\n                 select c.story_id, count(*) as n,\n                        bool_and(l.url like 'https://news.google.com/%') as google_only\n                 from current c join lead l on l.id = c.lead_id group by c.story_id)\n             select count(*) as \"stories!\",\n                    count(*) filter (where n > 1) as \"multi!\",\n                    count(*) filter (where google_only) as \"google_only!\",\n                    coalesce(sum(n), 0)::bigint as \"leads!\"\n             from per_story",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stories!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "multi!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "google_only!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "leads!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ee8972980f08e039389bd4e569d2fc175d72e5b2f56070016bedfb63bb142d3d"
+}

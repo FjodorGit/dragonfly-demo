@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into metric (company_id, run_id, name, unit) values ($1, $2, $3, $4)\n                 on conflict on constraint metric_name_key do update set name = excluded.name returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "metric",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "53b1e2e94261636acb1e5055d6dd0770dff78c0a5ad21845b787c665bccc3186"
+}

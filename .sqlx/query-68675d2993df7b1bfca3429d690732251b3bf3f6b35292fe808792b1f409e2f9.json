@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update source set feed_url = $2, feed_checked_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68675d2993df7b1bfca3429d690732251b3bf3f6b35292fe808792b1f409e2f9"
+}

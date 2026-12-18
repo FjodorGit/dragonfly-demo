@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select e.document_id as document, q.question_id as question, q.relevance, q.reason\n             from extraction_question q join extraction e on e.id = q.extraction_id\n             where e.run_id = $1 order by e.document_id, q.question_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "extraction",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "question",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "extraction_question",
+            "name": "question_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "relevance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "extraction_question",
+            "name": "relevance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extraction_question",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fbd7c6c2c7c97f295328c9a79dae5b91f7d6a82890a2e27e6c4db85a9aecac8b"
+}

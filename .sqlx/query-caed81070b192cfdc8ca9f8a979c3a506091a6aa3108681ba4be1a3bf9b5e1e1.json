@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into extraction_question (extraction_id, question_id, relevance, reason) values ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "caed81070b192cfdc8ca9f8a979c3a506091a6aa3108681ba4be1a3bf9b5e1e1"
+}

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, (c.value * case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                                    when 'billion' then 1e9 when 'trillion' then 1e12\n                                                    else 1 end)::float8 as \"value!\"\n               from claim c join live_claim using (id)\n               where c.id = any($1) and c.value is not null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "703dc5346970d86ac9e869fb2a8049161f62d70f87c97587e5f2b89ccd306e27"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into source (site, discovered_via_lead) values ($1, $2) on conflict (site) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c618ce99b47df9ad17c0f4446a00e129f72d70c68ac720619dab908ccc45a4a5"
+}

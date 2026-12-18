@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entry_run set finished_at = now(), status = $2, leads_found = $3, leads_new = $4, error = $5, missed = $6\n             where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e360a94aa1ca93c3654fb63212c49ba4ae2671a0072a8f762c2faacc0195466"
+}

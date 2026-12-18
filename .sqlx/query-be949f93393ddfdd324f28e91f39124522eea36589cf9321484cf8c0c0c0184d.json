@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, c.statement, c.claim_type, c.attributed_to, c.period, c.metric_id,\n                      (c.value * case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                              when 'billion' then 1e9 when 'trillion' then 1e12\n                                              else 1 end)::float8 as value,\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)')) as site,\n                      d.published_at::date::text as published,\n                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($3),\n                               d.kind in ('annual_report', 'proxy_statement')) as \"own_report!\"\n               from claim c\n               join live_claim using (id)\n               join document d on d.id = c.document_id\n               join company co on co.id = c.company_id\n               left join lead l on l.id = d.lead_id\n               left join source s on s.id = d.source_id\n               where c.company_id = $1\n                 and not ($2 and exists (select 1 from claim_fact cf where cf.claim_id = c.id))\n               order by d.published_at nulls last, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "claim_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "attributed_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "metric_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "metric_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "value",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "site",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "published",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "own_report!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "be949f93393ddfdd324f28e91f39124522eea36589cf9321484cf8c0c0c0184d"
+}

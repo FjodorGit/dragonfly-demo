@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into entity (company_id, name, relation, description, quote, document_id, aliases, origin)\n                     values ($1, $2, $3, $4, $5, $6, array[$5], 'filing')\n                     on conflict (company_id, relation, name) do update set\n                         description = coalesce(excluded.description, entity.description),\n                         quote = excluded.quote, document_id = excluded.document_id,\n                         aliases = case when excluded.quote = any(entity.aliases) then entity.aliases\n                                   else entity.aliases || excluded.quote end\n                     returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bea9c77f0b5544a10c2e9c8ee0ef931fa4b56a37d92145e82f50ffb120bf1549"
+}

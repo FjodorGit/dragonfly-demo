@@ -1,0 +1,180 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with wanted as (\n                 select unnest($1::bigint[]) as fact\n                 union\n                 select coalesce(cf.fact_id, -i.id)\n                 from unnest($2::bigint[]) as i(id) left join claim_fact cf on cf.claim_id = i.id)\n               select c.id, w.fact as \"fact!\", coalesce(f.statement, c.statement) as \"fact_statement!\",\n                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($3),\n                               d.kind in ('annual_report', 'proxy_statement')) as \"own_report!\",\n                      c.statement, c.quote, c.attributed_to, c.value::float8 as value,\n                      c.scale, c.unit,\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as \"site!\",\n                      l.publisher as \"publisher?\",\n                      coalesce(l.filing_form, d.filing_form) as form, d.title, d.url,\n                      d.published_at as published\n               from claim c\n               left join claim_fact cf on cf.claim_id = c.id\n               join wanted w on w.fact = coalesce(cf.fact_id, -c.id)\n               left join fact f on f.id = cf.fact_id\n               join document d on d.id = c.document_id\n               join company co on co.id = c.company_id\n               left join lead l on l.id = d.lead_id\n               left join source s on s.id = d.source_id\n               join live_claim v on v.id = c.id\n               order by 4 desc, d.published_at nulls last, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fact!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "fact_statement!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "own_report!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "attributed_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "value",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "publisher?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lead",
+            "name": "publisher"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "form",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8Array",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      null,
+      true,
+      null,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "e6e85c369d9780e80b1e8de127c97e3534301f76a6085f8ef7b80c93e0c6acda"
+}

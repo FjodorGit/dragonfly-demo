@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select tickers from company where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tickers",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "company",
+            "name": "tickers"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "49673769f1d3f00f673ad85d4cf2dacb3902b5e3fa28cb0fc2b87e7d52ef1da1"
+}

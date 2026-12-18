@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select site as \"site!\", title, opening as \"opening!\" from (\n                 select coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as site,\n                        d.title, left(regexp_replace(d.text, '\\s+', ' ', 'g'), 240) as opening,\n                        row_number() over (partition by coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url)\n                                           order by d.published_at desc nulls last, d.id) as n\n                 from document d\n                 left join source s on s.id = d.source_id\n                 where exists (select 1 from claim c join live_claim using (id)\n                               where c.document_id = d.id and c.company_id = $1)) x\n               where site = any($2) and n <= 3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "opening!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "b536bf25058de322a83c720c56686c0b857448ce193458c729fb1b64c9f7b49e"
+}

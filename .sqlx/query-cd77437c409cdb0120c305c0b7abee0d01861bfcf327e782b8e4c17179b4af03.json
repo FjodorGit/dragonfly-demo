@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into search_query (company_id, entry_point, phrase)\n             select $1, 'feed', s.feed_url\n             from source s join source_standing st on st.source_id = s.id\n             where st.company_id = $1 and st.state = 'followed' and s.feed_url is not null\n             on conflict (company_id, entry_point, phrase) do update set active = true\n             where not search_query.active",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd77437c409cdb0120c305c0b7abee0d01861bfcf327e782b8e4c17179b4af03"
+}

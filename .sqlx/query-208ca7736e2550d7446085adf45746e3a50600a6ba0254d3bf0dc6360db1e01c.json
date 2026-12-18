@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into lead_sighting (lead_id, entry_run_id, url, via, engagement, rank)\n                             values ($1, $2, $3, $4, $5, $6) on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "208ca7736e2550d7446085adf45746e3a50600a6ba0254d3bf0dc6360db1e01c"
+}

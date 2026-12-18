@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select relation as \"relation!\", name as \"name!\", description\n               from (select relation, coalesce(search_name, name) as name, description,\n                            row_number() over (partition by relation\n                                               order by document_id is null, sitelinks desc nulls last, id) as n\n                     from entity where company_id = $1) x\n               where n <= $2\n               order by relation, n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "relation!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "relation"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "9b97aa9e7cbace5cadc246963dfcdadb9d9b066e1b6e825dae580014df41bc86"
+}

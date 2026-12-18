@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with c as (\n                 select coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as site,\n                        c.id, d.id as document, d.kind,\n                        coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),\n                                 d.kind in ('annual_report', 'proxy_statement')) as own\n                 from claim c join live_claim using (id)\n                 join document d on d.id = c.document_id\n                 join company co on co.id = c.company_id\n                 left join lead l on l.id = d.lead_id\n                 left join source s on s.id = d.source_id\n                 where c.company_id = $1)\n               select site as \"site!\", count(*) as \"claims!\", count(distinct document) as \"documents!\",\n                      case when count(*) filter (where own) * 2 > count(*) then 'own'\n                           when count(*) filter (where kind = 'post') * 2 > count(*) then 'social'\n                           else 'outlet' end as \"baseline!\"\n               from c group by site order by 2 desc, 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "claims!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "documents!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "baseline!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b1bdc99790767d46afb9ddcde27c20be65507039b22cafba2f3f4be1e482ba57"
+}

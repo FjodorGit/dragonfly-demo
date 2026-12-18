@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select outcome->'sentences' as \"sentences!\" from decision\n               where company_id = $1 and kind = $2 and jsonb_array_length(outcome->'sentences') > 0\n               order by id desc limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sentences!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "461a5a63e4b97cc67446f0c20bd8fe14771fa0bfcd4e2e3eba2728ae1b1b5621"
+}

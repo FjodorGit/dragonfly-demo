@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into entity (company_id, name, relation, origin) values ($1, $2, $3, 'model')\n                 on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcecdc74e3088d56918cf48533d0a6049781d7d7c0396c34a51eb4088a732c61"
+}

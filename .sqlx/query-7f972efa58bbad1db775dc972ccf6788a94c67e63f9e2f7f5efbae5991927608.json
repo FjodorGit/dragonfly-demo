@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select d.id, d.url from document d\n               join lead l on l.id = d.lead_id\n               join company co on co.cik = l.filing_cik\n               where co.id = $1\n                 and d.filing_form in ('10-K', '10-Q')\n                 and right(d.text, 20000) !~* 'signatures?'\n               order by d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7f972efa58bbad1db775dc972ccf6788a94c67e63f9e2f7f5efbae5991927608"
+}

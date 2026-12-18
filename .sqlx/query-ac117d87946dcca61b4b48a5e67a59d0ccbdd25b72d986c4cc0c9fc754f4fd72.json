@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with first_read as (\n                 select e.document_id, min(e.created_at) as at\n                 from extraction e\n                 join extraction_run r on r.id = e.run_id and r.purpose = 'main' and r.company_id = $1\n                 where e.error is null\n                 group by e.document_id),\n               site_first as (\n                 select coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)')) as site,\n                        min(f.at) as at\n                 from first_read f\n                 join document d on d.id = f.document_id\n                 left join source s on s.id = d.source_id\n                 where exists (select 1 from claim c join live_claim using (id)\n                               where c.document_id = d.id and c.company_id = $1)\n                 group by 1),\n               events as (\n                 select max(f.at) as at, 'read' as kind, null::bigint as question, null as subject,\n                        null as detail, null as reason, count(*) as count,\n                        coalesce((select array_agg(sf.site order by sf.site) from site_first sf\n                                  where sf.at::date = f.day), '{}') as sites\n                 from (select *, at::date as day from first_read) f\n                 group by f.day\n                 union all\n                 select a.created_at,\n                        case when exists (select 1 from analysis p where p.question_id = a.question_id\n                                            and p.verdict is not null and p.id < a.id)\n                             then 'rewritten' else 'answered' end,\n                        a.question_id, q.text, r.summary, a.reason,\n                        (r.confirms + r.undermines + r.neutral)::bigint, '{}'\n                 from analysis a\n                 join question q on q.id = a.question_id\n                 left join answer_review r on r.id = a.review_id\n                 where a.company_id = $1 and a.verdict is not null\n                 union all\n                 select r.created_at, 'held', a.question_id, q.text, r.summary, null,\n                        (r.confirms + r.undermines + r.neutral)::bigint, '{}'\n                 from answer_review r\n                 join analysis a on a.id = r.analysis_id\n                 join question q on q.id = a.question_id\n                 where a.company_id = $1 and r.outcome = 'holds' and r.model_call_id is not null\n                 union all\n                 select q.created_at, 'question', q.id, q.text, q.reason, null, null, '{}'\n                 from question q\n                 where q.company_id = $1 and q.origin = 'model'\n                 union all\n                 select max(k.standing_since), 'figure', null, dq.name, null, null, null, '{}'\n                 from current_figure_check k\n                 join disputed_quantity dq on dq.id = k.quantity_id\n                 where dq.company_id = $1 and k.standing = 'replaced'\n                 group by dq.id, dq.name\n                 union all\n                 select e.created_at, 'source', null, s.site, e.reason, e.state, null, '{}'\n                 from source_event e\n                 join source s on s.id = e.source_id\n                 where e.company_id = $1\n                    or (e.company_id is null and exists (\n                          select 1 from fetch_attempt f join story st on st.id = f.story_id\n                          where f.source_id = s.id and st.company_id = $1)))\n               select at as \"at!\", kind as \"kind!\", question, subject, detail, reason, count,\n                      sites as \"sites!\"\n               from events\n               order by at desc\n               limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "question",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "detail",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "sites!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ac117d87946dcca61b4b48a5e67a59d0ccbdd25b72d986c4cc0c9fc754f4fd72"
+}

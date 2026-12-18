@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into document (company_id, url, kind, title, published_at, filing_accession,\n                    filing_form, content_hash, text, lead_id, source_id, fetch_attempt_id)\n                 values ($1, $2, $3, $4, $5, $6, $7, encode(sha256(convert_to($8, 'UTF8')), 'hex'), $8,\n                    $9, $10, $11)\n                 on conflict (url) do update set lead_id = coalesce(document.lead_id, excluded.lead_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5426ccbe594d9d6e4e814648b10cfda451f13f868b07215e4eb7241ae1ad1245"
+}

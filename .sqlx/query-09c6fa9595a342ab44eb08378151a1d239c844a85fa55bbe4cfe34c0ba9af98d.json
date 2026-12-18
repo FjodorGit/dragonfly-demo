@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select 'q' || dq.id as \"case!\", dq.name as \"quantity!\", c.id as claim,\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as \"site!\",\n                      d.published_at as published, c.value::float8 as \"value!\", c.scale, c.unit,\n                      c.period, c.quote, d.url,\n                      (c.subject_name = co.name or exists (select 1 from entity en where en.company_id = co.id\n                        and en.name = c.subject_name and en.relation in ('product', 'segment', 'subsidiary'))) as \"own_subject!\"\n               from disputed_quantity dq\n               join current_figure_check k on k.quantity_id = dq.id\n               join claim c on c.id = k.claim_id\n               join company co on co.id = c.company_id\n               join document d on d.id = c.document_id\n               left join source s on s.id = d.source_id\n               where dq.company_id = $1\n               order by dq.id, d.published_at nulls first, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "case!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disputed_quantity",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "claim",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "value!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "own_subject!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "09c6fa9595a342ab44eb08378151a1d239c844a85fa55bbe4cfe34c0ba9af98d"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update topic t set state = 'active'\n         where t.company_id = $1 and t.run_id is not distinct from $2 and t.state = 'proposed'\n           and (select count(distinct coalesce(s.site, substring(d.url from '://(?:www[.])?([^/:]+)'), d.url))\n                from claim_topic ct join claim c on c.id = ct.claim_id join document d on d.id = c.document_id\n                left join source s on s.id = d.source_id\n                where ct.topic_id = t.id and c.rejection is null) >= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a324d312244b649285eb37627912fa202aa1ae6cf6a9db5b1cb8573675075420"
+}

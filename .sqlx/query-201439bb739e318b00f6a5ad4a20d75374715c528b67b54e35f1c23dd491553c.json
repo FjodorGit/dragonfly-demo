@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entity k set\n                         document_id = m.document_id, quote = m.quote, description = coalesce(m.description, k.description)\n                     from (select document_id, quote, description from entity\n                           where id = any($2) and document_id is not null order by id desc limit 1) m\n                     where k.id = $1 and k.document_id is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "201439bb739e318b00f6a5ad4a20d75374715c528b67b54e35f1c23dd491553c"
+}

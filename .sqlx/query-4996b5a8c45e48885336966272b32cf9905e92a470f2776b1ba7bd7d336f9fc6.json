@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update search_query set active = false where company_id = $1 and entry_point <> 'feed'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4996b5a8c45e48885336966272b32cf9905e92a470f2776b1ba7bd7d336f9fc6"
+}

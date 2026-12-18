@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into search_query (company_id, entity_id, entry_point, phrase)\n                 values ($1, $2, $3, $4)\n                 on conflict (company_id, entry_point, phrase) do update\n                 set active = true, entity_id = coalesce(excluded.entity_id, search_query.entity_id)\n                 returning (xmax = 0) as \"inserted!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inserted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a5d71037bc6eabc74f4c1be74cb6ce4dd0db1c5f23395ccd906a4b198916338a"
+}

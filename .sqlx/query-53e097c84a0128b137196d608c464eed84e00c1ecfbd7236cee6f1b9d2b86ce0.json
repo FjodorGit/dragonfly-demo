@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select l.id, l.name, null::text as unit, l.aliases, l.state,\n                          count(c.id) as \"claims!\", max(d.published_at) as newest\n                   from topic l\n                   left join claim_topic ct on ct.topic_id = l.id\n                   left join claim c on c.id = ct.claim_id and c.id in (select id from live_claim)\n                   left join document d on d.id = c.document_id\n                   where l.company_id = $1 and l.run_id is null and l.state <> 'retired'\n                   group by l.id order by count(c.id) desc, l.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "aliases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "aliases"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "topic",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "claims!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "newest",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "53e097c84a0128b137196d608c464eed84e00c1ecfbd7236cee6f1b9d2b86ce0"
+}

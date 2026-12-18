@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select site as \"site!\", tier as \"tier!\" from current_source_tier",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "current_source_tier",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tier!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "current_source_tier",
+            "name": "tier"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "f4488cd56e9e1d27ae358956dcf34b9329f564bb39aa3685fa860cbc3d01faf2"
+}

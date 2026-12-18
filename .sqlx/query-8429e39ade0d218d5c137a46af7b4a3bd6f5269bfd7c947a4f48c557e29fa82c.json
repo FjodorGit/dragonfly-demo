@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, company_id, entry_point, phrase, last_success_at from search_query\n             where active and ($1::bigint is null or company_id = $1) order by entry_point, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "search_query",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "search_query",
+            "name": "company_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "entry_point",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_query",
+            "name": "entry_point"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "phrase",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_query",
+            "name": "phrase"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_success_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_query",
+            "name": "last_success_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "8429e39ade0d218d5c137a46af7b4a3bd6f5269bfd7c947a4f48c557e29fa82c"
+}

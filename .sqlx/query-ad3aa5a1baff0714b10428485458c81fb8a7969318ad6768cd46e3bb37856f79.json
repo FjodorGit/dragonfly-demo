@@ -1,0 +1,244 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, c.statement, c.quote, c.claim_type,\n                      c.subject_name as subject, c.attributed_to, m.name as \"metric?\",\n                      c.value::float8 as value, c.scale, c.unit, c.period, c.basis,\n                      coalesce((select array_agg(t.name order by t.name) from claim_topic ct\n                                join topic t on t.id = ct.topic_id where ct.claim_id = c.id), '{}')\n                          as \"topics!\",\n                      coalesce((select array_agg(sc.subquestion_id order by sc.subquestion_id)\n                                from subquestion_claim sc where sc.claim_id = c.id), '{}') as \"subquestions!\",\n                      c.document_id, d.kind as source_kind,\n                      coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),\n                               d.kind in ('annual_report', 'proxy_statement')) as \"own_report!\",\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)')) as site, d.title, d.url, d.published_at as published\n               from unnest($1::bigint[]) with ordinality as i(id, n)\n               join claim c on c.id = i.id\n               join document d on d.id = c.document_id\n               join company co on co.id = c.company_id\n               left join lead l on l.id = d.lead_id\n               left join source s on s.id = d.source_id\n               left join metric m on m.id = c.metric_id\n               order by i.n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "statement"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "claim_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "claim_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "subject_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attributed_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "attributed_to"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "metric?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "metric",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "value",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "basis",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "basis"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "topics!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "subquestions!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "document_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "source_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "own_report!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "site",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "ad3aa5a1baff0714b10428485458c81fb8a7969318ad6768cd46e3bb37856f79"
+}

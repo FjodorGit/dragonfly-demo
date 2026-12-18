@@ -1,0 +1,135 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with f as (\n                 select c.id, c.metric_id, lower(trim(c.period)) as p,\n                        c.value * case c.scale when 'thousand' then 1e3 when 'million' then 1e6\n                                               when 'billion' then 1e9 when 'trillion' then 1e12 else 1 end as v\n                 from claim c join live_claim using (id)\n                 where c.company_id = $1 and c.metric_id is not null and c.value is not null\n                   and coalesce(trim(c.period), '') <> ''\n                   and not exists (select 1 from current_figure_check k where k.claim_id = c.id and k.quantity_id is not null)),\n               groups as (\n                 select metric_id, p from f group by metric_id, p having count(distinct v) > 1)\n               select 'm' || m.id || ':' || g.p as \"case!\", m.name || ', ' || g.p as \"quantity!\",\n                      c.id as claim,\n                      coalesce(s.site, substring(d.url from '://(?:www\\.)?([^/:]+)'), d.url) as \"site!\",\n                      d.published_at as published, c.value::float8 as \"value!\", c.scale, c.unit,\n                      c.period, c.quote, d.url,\n                      (c.subject_name = co.name or exists (select 1 from entity en where en.company_id = co.id\n                        and en.name = c.subject_name and en.relation in ('product', 'segment', 'subsidiary'))) as \"own_subject!\"\n               from groups g\n               join f on f.metric_id = g.metric_id and f.p = g.p\n               join claim c on c.id = f.id\n               join company co on co.id = c.company_id\n               join metric m on m.id = g.metric_id\n               join document d on d.id = c.document_id\n               left join source s on s.id = d.source_id\n               order by m.id, g.p, d.published_at nulls first, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "case!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "claim",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "site!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "published",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "value!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "scale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "quote",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "claim",
+            "name": "quote"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "own_subject!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      null,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b2d62ca69616b9dad849d1a042bfd6ef9625e92e0a892db02a60de8312bf3980"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into subquestion (question_id, position, text, model_call_id, rule_version)\n                 select $1, n, t, $3, $4 from unnest($2::text[]) with ordinality as x(t, n)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2456f0c2e64ae6507beaff0888e6e797b5e63236aaf742d39b538a2f91e5f94"
+}

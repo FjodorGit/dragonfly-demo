@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with evidence as (\n                 select s.question_id, min(cs.created_at) as first_link\n                 from claim_subquestion cs\n                 join subquestion s on s.id = cs.subquestion_id and s.active\n                 join question q on q.id = s.question_id and q.company_id = $1 and q.active\n                 join live_claim l on l.id = cs.claim_id\n                 left join claim_fact cf on cf.claim_id = cs.claim_id\n                 where cs.helps\n                 group by s.question_id, s.id, coalesce(cf.fact_id, -cs.claim_id)),\n               latest as (\n                 select q.id as question, a.id as analysis, a.rule_version, a.subquestion_ids,\n                        a.created_at, e.newest,\n                        (select array_agg(s.id order by s.position) from subquestion s\n                         where s.question_id = q.id and s.active) as current_subquestions,\n                        r.id as review, r.outcome as review_outcome, r.created_at as reviewed,\n                        exists (select 1 from analysis_citation ac\n                                left join live_claim l on l.id = ac.claim_id\n                                where ac.analysis_id = a.id and l.id is null) as retired,\n                        exists (select 1 from analysis_citation ac\n                                join current_figure_check k on k.claim_id = ac.claim_id\n                                where ac.analysis_id = a.id and k.standing <> 'current'\n                                  and k.standing_since > a.created_at) as figure\n                 from question q\n                 join (select question_id, max(first_link) as newest from evidence group by question_id) e\n                   on e.question_id = q.id\n                 left join lateral (\n                   select * from analysis a where a.question_id = q.id and a.verdict is not null\n                   order by a.id desc limit 1) a on true\n                 left join lateral (\n                   select * from answer_review r where r.analysis_id = a.id\n                   order by r.id desc limit 1) r on true)\n               select question as \"question!\", analysis,\n                      case when review_outcome = 'rewrite' and newest <= reviewed then review end as review,\n                      case when analysis is null then 'unanswered'\n                           when rule_version <> $2 then 'rules'\n                           when subquestion_ids is distinct from current_subquestions then 'subquestions'\n                           when retired then 'retired'\n                           when figure then 'figure'\n                           when review_outcome = 'rewrite' and newest <= reviewed then 'review'\n                           else 'new_facts' end as \"reason!\"\n               from latest\n               where analysis is null or rule_version <> $2\n                  or subquestion_ids is distinct from current_subquestions\n                  or retired or figure or review_outcome = 'rewrite'\n                  or newest > greatest(created_at, reviewed)\n               order by question",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "question!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "question",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "analysis",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analysis",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "review",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "reason!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "7a73b35024a9d346a323c2510404021f18ea281ab045b66e23f3f11d8c22f5c1"
+}
