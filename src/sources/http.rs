@@ -56,7 +56,7 @@ impl From<Vec<Lead>> for Found {
     }
 }
 
-/// Shared client. Cheap to clone. Identifies us to every API with one User-Agent.
+/// Shared client. Cheap to clone.
 #[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
@@ -64,7 +64,34 @@ pub struct Http {
 
 impl Http {
     pub fn new(user_agent: &str) -> Result<Self> {
+        Self::build(user_agent, reqwest::redirect::Policy::default())
+    }
+
+    /// Do not forward the contact address to publishers on a redirect.
+    pub fn contact(user_agent: &str) -> Result<Self> {
+        Self::build(
+            user_agent,
+            reqwest::redirect::Policy::custom(|attempt| {
+                let url = attempt.url();
+                if url.scheme() == "https"
+                    && url.domain().is_some_and(|host| {
+                        host == "sec.gov"
+                            || host.ends_with(".sec.gov")
+                            || host == "wikidata.org"
+                            || host.ends_with(".wikidata.org")
+                    })
+                {
+                    reqwest::redirect::Policy::default().redirect(attempt)
+                } else {
+                    attempt.stop()
+                }
+            }),
+        )
+    }
+
+    fn build(user_agent: &str, redirects: reqwest::redirect::Policy) -> Result<Self> {
         let client = reqwest::Client::builder()
+            .redirect(redirects)
             .user_agent(user_agent)
             .timeout(TIMEOUT)
             .gzip(true)

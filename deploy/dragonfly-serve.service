@@ -1,0 +1,13 @@
+[Unit]
+Description=dragonfly: serve the primer
+After=network-online.target postgresql.service
+
+[Service]
+User=dragonfly
+WorkingDirectory=/opt/dragonfly
+EnvironmentFile=/etc/dragonfly.env
+ExecStart=/opt/dragonfly/bin/dragonfly serve --listen 127.0.0.1:8080 --web /opt/dragonfly/web/dist
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

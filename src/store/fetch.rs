@@ -28,6 +28,9 @@ pub struct FetchMember {
     /// the lead is the post itself.
     pub inline: bool,
     pub attempted: bool,
+    /// Refusals of its site since the site's last readable page, and the newest.
+    pub refusals: i64,
+    pub last_refusal: Option<DateTime<Utc>>,
 }
 
 pub struct NewAttempt<'a> {
@@ -63,11 +66,18 @@ pub struct FetchCounts {
 const INLINE_ENTRY_POINTS: [EntryPoint; 2] = [EntryPoint::Bluesky, EntryPoint::HackerNews];
 
 /// What a screen row followed a lead for; a rule follows only the company's own reports.
-pub fn followed(method: &str, general: Option<bool>, questions: Vec<i64>) -> Followed {
+/// `source`: the company follows the lead's site.
+pub fn followed(
+    method: &str,
+    general: Option<bool>,
+    questions: Vec<i64>,
+    source: bool,
+) -> Followed {
     Followed {
         primary: method == "rule",
         general: general.unwrap_or(false),
         questions,
+        source,
     }
 }
 
@@ -80,7 +90,7 @@ impl Store {
                  from lead_story ls join story s on s.id = ls.story_id
                  where s.company_id = $1 order by ls.lead_id, ls.id desc),
                scr as (
-                 select distinct on (x.lead_id) x.lead_id, x.method, x.general, x.question_ids
+                 select distinct on (x.lead_id) x.lead_id, x.verdict, x.method, x.general, x.question_ids
                  from lead_screen x where x.company_id = $1 order by x.lead_id, x.id desc),
                inl as (
                  select s.lead_id, bool_and(q.entry_point = any($2) and s.via is null) as inline
@@ -88,21 +98,24 @@ impl Store {
                  join entry_run r on r.id = s.entry_run_id
                  join search_query q on q.id = r.search_query_id
                  where q.company_id = $1 group by s.lead_id)
-             select c.story_id as "story_id!", l.id, l.url, (select s.url from lead_sighting s where s.lead_id = l.id order by s.id limit 1) as "fetch_url!",
+             select c.story_id as "story_id!", l.id, l.url, first.url as "fetch_url!",
                     l.site, l.title, l.snippet, l.published_at,
                     l.filing_accession, l.filing_form,
-                    coalesce(scr.method, 'model') as "method!", scr.general,
-                    coalesce(scr.question_ids, '{}') as "question_ids!",
+                    scr.method, scr.general, scr.question_ids,
                     coalesce(inl.inline, false) as "inline!",
-                    exists (select 1 from fetch_attempt f where f.lead_id = l.id and f.url =
-                        (select s.url from lead_sighting s where s.lead_id = l.id order by s.id limit 1))
-                        as "attempted!"
+                    coalesce(sr.refusals, 0) as "refusals!", sr.last_refusal,
+                    exists (select 1 from source so join source_standing st on st.source_id = so.id
+                            where so.site = l.site and st.company_id = $1 and st.state = 'followed') as "source!",
+                    exists (select 1 from fetch_attempt f where f.lead_id = l.id and f.url = first.url) as "attempted!"
              from cur c
              join lead l on l.id = c.lead_id
-             left join scr on scr.lead_id = c.lead_id
+             join scr on scr.lead_id = c.lead_id and scr.verdict = 'follow'
+             cross join lateral (select url from lead_sighting where lead_id = l.id order by id limit 1) first
              left join inl on inl.lead_id = c.lead_id
+             left join site_refusals sr on sr.site = l.site
              where not exists (
                  select 1 from cur c2 join document d on d.lead_id = c2.lead_id
+                 join scr x on x.lead_id = c2.lead_id and x.verdict = 'follow'
                  where c2.story_id = c.story_id)
              order by c.story_id, l.id"#,
             company,
@@ -123,9 +136,11 @@ impl Store {
                 published_at: r.published_at,
                 filing_accession: r.filing_accession,
                 filing_form: r.filing_form,
-                followed: followed(&r.method, r.general, r.question_ids),
+                followed: followed(&r.method, r.general, r.question_ids, r.source),
                 inline: r.inline,
                 attempted: r.attempted,
+                refusals: r.refusals,
+                last_refusal: r.last_refusal,
             })
             .collect())
     }
@@ -206,22 +221,15 @@ impl Store {
 
     /// Attempts per outcome for the company's leads, with the number of distinct sites.
     pub async fn fetch_counts(&self, company: CompanyId) -> sqlx::Result<Vec<FetchCounts>> {
-        let rows = sqlx::query!(
+        sqlx::query_as!(
+            FetchCounts,
             r#"select f.outcome, count(*) as "attempts!", count(distinct f.source_id) as "sites!"
              from fetch_attempt f join story s on s.id = f.story_id
              where s.company_id = $1 group by f.outcome order by 2 desc"#,
             company,
         )
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| FetchCounts {
-                outcome: r.outcome,
-                attempts: r.attempts,
-                sites: r.sites,
-            })
-            .collect())
+        .await
     }
 
     /// The company's own 10-Ks and 10-Qs whose text lacks the signature page that ends every
@@ -230,8 +238,8 @@ impl Store {
         let rows = sqlx::query!(
             r#"select d.id, d.url from document d
                join lead l on l.id = d.lead_id
-               join company co on co.id = d.company_id
-               where d.company_id = $1 and l.filing_cik = co.cik
+               join company co on co.cik = l.filing_cik
+               where co.id = $1
                  and d.filing_form in ('10-K', '10-Q')
                  and right(d.text, 20000) !~* 'signatures?'
                order by d.id"#,

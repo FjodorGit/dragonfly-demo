@@ -1,0 +1,1329 @@
+# Figures that differ for one quantity. For each case, set `verdict` to what they come to:
+#   agree       they say the same, allowing for rounding, a bound ("more than") or precision
+#   different   they measure different things (regions, tiers, time spans, vulnerabilities)
+#   replaced    a later figure replaced the others
+#   range       sources as good as each other disagree: tell the range
+#   unverified  only weak sources: tell the range as unverified
+# Set a figure's `label` to `misread` where we read the document wrong. Write why in `note`.
+# Leave `verdict` empty to skip a case. Cases with `set = "holdout"` are scored only with
+# `--holdout`. `dragonfly eval export` keeps what you wrote.
+
+[[case]]
+id = "q23"
+set = "dev"
+quantity = "Organizations affected by NemesIIS exploitation"
+verdict = ""
+note = ""
+
+[[case.figure]]
+claim = 2018
+site = "medium.com"
+published = "2026-12-16"
+value = "3066 organizations"
+period = "2026-12-12"
+quote = "December 12: at least 3,395 servers across approximately 3,066 organisations."
+url = "https://medium.com/@casi.borg/nemesiis-self-spreading-malware-targets-microsoft-servers-f3b52b9c810c"
+label = ""
+
+[[case.figure]]
+claim = 2041
+site = "bleepingcomputer.com"
+published = "2026-12-16"
+value = "3066 organizations"
+period = "December 12, 2026"
+quote = "incidents affected at least 3,395 servers across 3,066 organizations."
+url = "https://bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware"
+label = ""
+
+[[case.figure]]
+claim = 2191
+site = "buff.ly"
+published = "2026-12-16"
+value = "200 organizations"
+period = "as reported December 9, 2026"
+quote = "more than 400 servers across roughly 200 organizations hit so far"
+url = "https://buff.ly/8094Bsh"
+label = ""
+
+[[case.figure]]
+claim = 2205
+site = "bsky.app"
+published = "2026-12-16"
+value = "3354 organizations"
+period = "as of 2026-12-16"
+quote = "3,354 organizations"
+url = "https://bsky.app/profile/cyberexpertsbrief.bsky.social/post/3n4s3ajhemp22"
+label = ""
+
+[[case]]
+id = "q25"
+set = "dev"
+quantity = "Amazon employees using Quick Docs technology each month"
+verdict ="agree"
+note = "this is a missread on our side. When numbers differ in that order of magnitude we should recheck"
+
+[[case.figure]]
+claim = 1287
+site = "tech.yahoo.com"
+published = "2026-11-30"
+value = "150000 users"
+period = "each month"
+quote = "AWS says the technology behind Quick Docs already serves more than 150,000 Amazon employees each month."
+url = "https://tech.yahoo.com/ai/deals/articles/amazon-takes-microsoft-google-ai-160029826.html"
+label = ""
+
+[[case.figure]]
+claim = 1293
+site = "geekwire.com"
+published = "2026-11-30"
+value = "150000 thousand users"
+period = "each month"
+quote = "used by more than 150,000 Amazon employees each month"
+url = "https://geekwire.com/2026/amazon-takes-on-microsoft-365-and-google-docs-with-its-own-ai-native-docs-spreadsheets-and-slides"
+label = "misread"
+
+[[case]]
+id = "q26"
+set = "holdout"
+quantity = "Affected Azure virtual machines recovered, December 2026 outage"
+verdict ="different"
+note = "these refer to different time spans and can true at the same time"
+
+[[case.figure]]
+claim = 1535
+site = "beinsure.com"
+published = "2026-12-14"
+value = "50 %"
+period = "December 14, 2026, 00:50 UTC"
+quote = "approximately 50% of affected virtual machines had recovered over the preceding 45 minutes."
+url = "https://beinsure.com/news/microsoft-azure-outage-disrupts-cloud-services-across-six-continents"
+label = ""
+
+[[case.figure]]
+claim = 1540
+site = "coinpedia.org"
+published = "2026-12-14"
+value = "80 %"
+period = "as of December 14, 2026"
+quote = "Around 80% of affected virtual machines had recovered by December 14, while some storage clusters still required manual recovery."
+url = "https://coinpedia.org/crypto-live-news/microsoft-outage-again-azure-services-hit"
+label = ""
+
+[[case]]
+id = "q27"
+set = "dev"
+quantity = "IndiGo flights canceled due to Azure outage, December 2026"
+verdict ="range"
+note = "these do refer to the same number and technically don't disagree, but one value is more vague than the other (the 'more than') formulation. Maybe that 'more than' formulation should be taken into account when extracting numbers. cnbc.com: 'more than' formulation here"
+
+[[case.figure]]
+claim = 1541
+site = "coinpedia.org"
+published = "2026-12-14"
+value = "268 flight cancellations"
+period = "December 2026"
+quote = "the Microsoft outage also affected IndiGo's systems, leading to 268 flight cancellations."
+url = "https://coinpedia.org/crypto-live-news/microsoft-outage-again-azure-services-hit"
+label = ""
+
+[[case.figure]]
+claim = 1542
+site = "cnbc.com"
+published = "2026-12-14"
+value = "250 flights"
+period = "December 14, 2026"
+quote = "India's largest airline IndiGo has canceled more than 250 flights scheduled for Monday amid a global Microsoft service outage, according to the carrier's website."
+url = "https://cnbc.com/2026/12/14/india-indigo-flights-cancelled-microsoft-outage.html"
+label = ""
+
+[[case.figure]]
+claim = 1570
+site = "suramya.com"
+published = "2026-12-14"
+value = "250 flight cancellations"
+period = "2026-12-14"
+quote = "cancel more than 250 flights"
+url = "https://suramya.com/blog/2026/12/yet-another-microsoft-azure-disruption-causes-indigo-flight-cancellations-impacting-over-51000-passengers"
+label = ""
+
+[[case.figure]]
+claim = 1669
+site = "hindustantimes.com"
+published = "2026-12-15"
+value = "280 flight cancellations"
+period = "December 13-14, 2026"
+quote = "a failure in Microsoft's Azure cloud storage services disrupted its booking and check-in systems, forcing the airline to cancel around 280 flights."
+url = "https://hindustantimes.com/india-news/indigo-operations-back-to-normal-after-microsoft-azure-outage-cause-yet-to-be-known-101797358161504.html"
+label = ""
+
+[[case.figure]]
+claim = 1916
+site = "meikuio.com"
+published = "2026-12-16"
+value = "287 flight cancellations"
+period = "December 14, 2026"
+quote = "IndiGo canceled 287 of its 2,253 scheduled flights on December 14 after Microsoft's Azure failure took down its check-in systems."
+url = "https://meikuio.com/indigo-azure-outage"
+label = ""
+
+[[case.figure]]
+claim = 2596
+site = "thehindubusinessline.com"
+published = "2026-12-16"
+value = "250 flight cancellations"
+period = "December 14, 2026"
+quote = "after the airline cancelled nearly 250 flights across India following a global Microsoft Azure outage that disrupted its operational systems."
+url = "https://thehindubusinessline.com/opinion/editorial/systems-failure/article71821964.ece"
+label = ""
+
+[[case]]
+id = "q30"
+set = "dev"
+quantity = "Servers affected by NemesIIS exploitation, Huntress count"
+verdict ="agree"
+note = "this is not a disagreement"
+
+[[case.figure]]
+claim = 1383
+site = "nemesiis.org"
+published = "2026-12-09"
+value = "3395 servers"
+period = "as of 2026-12-12 13:33 UTC"
+quote = 'at least 3,395 servers in about 3,066 organizations" impacted as of 13:33 UTC since the first exploitation it saw on 8 December'
+url = "https://nemesiis.org/"
+label = ""
+
+[[case.figure]]
+claim = 2017
+site = "medium.com"
+published = "2026-12-16"
+value = "3395 servers"
+period = "2026-12-12"
+quote = "December 12: at least 3,395 servers across approximately 3,066 organisations."
+url = "https://medium.com/@casi.borg/nemesiis-self-spreading-malware-targets-microsoft-servers-f3b52b9c810c"
+label = ""
+
+[[case.figure]]
+claim = 2040
+site = "bleepingcomputer.com"
+published = "2026-12-16"
+value = "3395 servers"
+period = "December 12, 2026"
+quote = "incidents affected at least 3,395 servers across 3,066 organizations."
+url = "https://bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware"
+label = ""
+
+[[case.figure]]
+claim = 2190
+site = "buff.ly"
+published = "2026-12-16"
+value = "400 servers"
+period = "as reported December 9, 2026"
+quote = "more than 400 servers across roughly 200 organizations hit so far"
+url = "https://buff.ly/8094Bsh"
+label = ""
+
+[[case.figure]]
+claim = 2204
+site = "bsky.app"
+published = "2026-12-16"
+value = "3722 servers"
+period = "as of 2026-12-16"
+quote = "3,722 servers"
+url = "https://bsky.app/profile/cyberexpertsbrief.bsky.social/post/3n4s3ajhemp22"
+label = ""
+
+[[case]]
+id = "q32"
+set = "holdout"
+quantity = "Hostile Harbor successful logins, cumulative through December 2026"
+verdict ="agree"
+note = "this is not a disagreement. One article just makes more concrete further claims"
+
+[[case.figure]]
+claim = 1630
+site = "techradar.com"
+published = "2026-12-15"
+value = "2890 logins"
+period = "campaign reported by December 2026"
+quote = "more than 2,890 successful logins on 286 accounts, belonging to 265 partner organizations"
+url = "https://techradar.com/pro/security/resetting-the-password-is-not-enough-this-new-phishing-kit-can-hijack-microsoft-accounts-in-as-little-as-18-seconds"
+label = ""
+
+[[case.figure]]
+claim = 1812
+site = "computerworld.com"
+published = "2026-12-16"
+value = "2890 logins"
+period = "as of 2026-12-16"
+quote = "more than 2,890 successful logins"
+url = "https://computerworld.com/article/4261463/approve-one-mfa-prompt-and-attackers-could-own-your-microsoft-365-account-in-seconds-2.html"
+label = ""
+
+[[case.figure]]
+claim = 2073
+site = "winfuture.de"
+published = "2026-12-16"
+value = "3000 logins"
+period = "as of 2026-12-16"
+quote = "fast 3000 erfolgreiche Anmeldungen"
+url = "https://winfuture.de/news,163362.html"
+label = ""
+
+[[case]]
+id = "q33"
+set = "dev"
+quantity = "Hostile Harbor affected Microsoft 365 identities, cumulative through December 2026"
+verdict = ""
+note = ""
+
+[[case.figure]]
+claim = 1813
+site = "computerworld.com"
+published = "2026-12-16"
+value = "286 identities"
+period = "as of 2026-12-16"
+quote = "286 identities"
+url = "https://computerworld.com/article/4261463/approve-one-mfa-prompt-and-attackers-could-own-your-microsoft-365-account-in-seconds-2.html"
+label = ""
+
+[[case.figure]]
+claim = 1819
+site = "bleepingcomputer.com"
+published = "2026-12-16"
+value = "2800 identities"
+period = ""
+quote = "more than 2,800 Microsoft 365 account takeovers"
+url = "https://bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds"
+label = ""
+
+[[case.figure]]
+claim = 2266
+site = "hothardware.com"
+published = "2026-12-16"
+value = "286 identities"
+period = ""
+quote = "across 286 user identities"
+url = "https://hothardware.com/news/microsoft-365-phishing-kit-evades-mfa-survives-password-resets"
+label = ""
+
+[[case]]
+id = "q34"
+set = "dev"
+quantity = "Support for Microsoft human-rights proposal, 2025 annual meeting"
+verdict ="agree"
+note = "these are within a margin that one could use the 'about' formulation"
+
+[[case.figure]]
+claim = 1264
+site = "sec.gov"
+published = "2026-11-25"
+value = "27.48 %"
+period = "2025 annual meeting"
+quote = "27.48% of votes cast backed the 2025 version"
+url = "https://sec.gov/Archives/edgar/data/789019/000121465926014752/w1125263px14a6g.htm"
+label = ""
+
+[[case.figure]]
+claim = 1338
+site = "sec.gov"
+published = "2026-12-07"
+value = "26 %"
+period = "2025"
+quote = "Last year, this proposal received 26% shareholder support."
+url = "https://sec.gov/Archives/edgar/data/789019/000121465926015156/j127263px14a6g.htm"
+label = ""
+
+[[case]]
+id = "q35"
+set = "holdout"
+quantity = "Microsoft expected capital spending, calendar 2026"
+verdict ="range"
+note = "this one is tricky as numbers get revised and we have multiple sources. I think here giving the 'about' and a range is the safe bet instead of focusing on one number. So 170 to 190 billion dollars."
+
+[[case.figure]]
+claim = 1585
+site = "sg.finance.yahoo.com"
+published = "2026-12-15"
+value = "175 billion USD"
+period = "2026"
+quote = "US$175b to US$190b of 2026 data center capex"
+url = "https://sg.finance.yahoo.com/news/microsoft-msft-said-internal-glitch-001306188.html"
+label = ""
+
+[[case.figure]]
+claim = 1769
+site = "foreignpolicyjournal.com"
+published = "2026-12-15"
+value = "170 billion USD"
+period = "calendar 2026"
+quote = "nudge her calendar 2026 capex estimate down to roughly $170 billion from $175 billion, attributing the trim to delayed deliveries from third-party capacity providers rather than any pullback in underlying demand."
+url = "https://foreignpolicyjournal.com/2026/12/15/u-s-gdp-faces-ai-spending-cliff-with-no-safety-net-while-nvidia-nasdaq-nvda-already-prices-in-the-pain"
+label = ""
+
+[[case.figure]]
+claim = 1999
+site = "levernews.com"
+published = "2026-12-16"
+value = "175 billion USD"
+period = "2026"
+quote = "The company expects to spend $175 billion on AI infrastructure in 2026."
+url = "https://levernews.com/microsoft-warns-ai-is-out-of-control-while-expanding-cybersecurity-empire"
+label = ""
+
+[[case.figure]]
+claim = 2101
+site = "shashi.co"
+published = "2026-12-16"
+value = "170 billion USD"
+period = "calendar 2026"
+quote = "About $170B in calendar 2026"
+url = "https://shashi.co/2026/12/pentagon-seeks-50-billion-for-ai.html"
+label = ""
+
+[[case.figure]]
+claim = 2692
+site = "aol.com"
+published = "2026-12-16"
+value = "170 billion USD"
+period = "2026"
+quote = "Microsoft expects calendar-year capital spending of approximately $170 billion"
+url = "https://aol.com/articles/56-fund-managers-now-expect-192024000.html"
+label = ""
+
+[[case.figure]]
+claim = 2481
+site = "247wallst.com"
+published = "2026-12-16"
+value = "170 billion USD"
+period = "2026"
+quote = "about $170 billion for the calendar year."
+url = "https://247wallst.com/investing/2026/12/16/microsofts-satya-nadella-just-poked-a-hole-in-wall-streets-trillion-dollar-ai-spending-spree"
+label = ""
+
+[[case]]
+id = "q36"
+set = "dev"
+quantity = "Vulnerabilities fixed in Microsoft December 2026 Patch Tuesday"
+verdict ="agree"
+note = "from these sources its unclear with one to prefer and also the time frame these refer to is not super clear. I would again formulate this more broadly with a range: between 1326 and 1541 vulnerabilities"
+
+[[case.figure]]
+claim = 1386
+site = "unbiasedheadlines.com"
+published = "2026-12-09"
+value = "1329 vulnerabilities"
+period = "December 2026 Patch Tuesday"
+quote = "Microsoft's final Patch Tuesday of 2026 fixed 1,329 vulnerabilities, but not the Exchange flaw."
+url = "https://unbiasedheadlines.com/article/microsofts-december-patch-tuesday-ships-without-a-permanent-fix-for-the-exchange"
+label = ""
+
+[[case.figure]]
+claim = 1404
+site = "infosecurity-magazine.com"
+published = "2026-12-09"
+value = "1541 vulnerabilities"
+period = "December 8, 2026"
+quote = "record-breaking Patch Tuesday yesterday, fixing 1541 vulnerabilities including four zero-days."
+url = "https://infosecurity-magazine.com/news/microsoft-ends-year-patches-1541"
+label = ""
+
+[[case.figure]]
+claim = 1431
+site = "krebsonsecurity.com"
+published = "2026-12-09"
+value = "1326 vulnerabilities"
+period = "December 2026 Patch Tuesday"
+quote = "The closing Patch Tuesday for 2026 addressed at least 1,326 vulnerabilities"
+url = "https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day"
+label = ""
+
+[[case]]
+id = "q37"
+set = "dev"
+quantity = "Share of IndiGo flights cancelled during December 2026 Azure outage"
+verdict ="agree"
+note = "not a disagreement"
+
+[[case.figure]]
+claim = 1551
+site = "economictimes.indiatimes.com"
+published = "2026-12-14"
+value = "12 %"
+period = "Monday, 2026-12-14"
+quote = "about 12% of IndiGo's scheduled flights were cancelled on Monday following the worldwide Microsoft Azure outage."
+url = "https://economictimes.indiatimes.com/industry/transportation/airlines-/-aviation/microsoft-outage-indigo-flight-status-cancels-several-services-adjusts-schedule-govt-monitoring-situation/articleshow/136712797.cms?from=mdr"
+label = ""
+
+[[case.figure]]
+claim = 3395
+site = "uk.news.yahoo.com"
+published = "2026-12-14"
+value = "12 %"
+period = "Monday"
+quote = "about 12% of IndiGo's scheduled flights being cancelled"
+url = "https://uk.news.yahoo.com/microsoft-investigating-network-level-issue-064400329.html"
+label = ""
+
+[[case.figure]]
+claim = 3380
+site = "cnn.com"
+published = "2026-12-14"
+value = "12 %"
+period = "2026-12-13"
+quote = "or 12% of scheduled flights"
+url = "https://cnn.com/2026/12/14/tech/whatsapp-instagram-facebook-report-outages-intl-hnk"
+label = ""
+
+[[case.figure]]
+claim = 3786
+site = "buff.ly"
+published = "2026-12-14"
+value = "12 %"
+period = "2026-12-14"
+quote = "About 12% of scheduled flights at IndiGo, India's largest airline, were cancelled on Monday following the Azure outage"
+url = "https://buff.ly/xfw1Q6F"
+label = ""
+
+[[case.figure]]
+claim = 1571
+site = "suramya.com"
+published = "2026-12-14"
+value = "17 %"
+period = "2026-12-14"
+quote = "(17% of their total flights)"
+url = "https://suramya.com/blog/2026/12/yet-another-microsoft-azure-disruption-causes-indigo-flight-cancellations-impacting-over-51000-passengers"
+label = ""
+
+[[case.figure]]
+claim = 3772
+site = "theguardian.com"
+published = "2026-12-14"
+value = "12 %"
+period = "2026-12-14"
+quote = "accounted for about 12% of IndiGo's 2,253 scheduled flights"
+url = "https://theguardian.com/technology/2026/dec/14/microsoft-outages-cancel-india-flights-disrupt-europe-services"
+label = ""
+
+[[case]]
+id = "q38"
+set = "holdout"
+quantity = "IndiGo passengers affected by December 2026 Azure outage"
+verdict ="agree"
+note = "again missreading of the 'thousand'"
+
+[[case.figure]]
+claim = 1561
+site = "scroll.in"
+published = "2026-12-14"
+value = "51000 thousand passengers"
+period = "Dec. 14, 2026"
+quote = "Nearly 51,000 passengers were affected by the disruptions, ANI quoted Union Aviation Minister Ram Mohan Naidu as saying."
+url = "https://scroll.in/latest/1097726/over-160-indigo-flights-cancelled-as-microsoft-outage-disrupts-airline-systems"
+label = "misread"
+
+[[case.figure]]
+claim = 3398
+site = "uk.news.yahoo.com"
+published = "2026-12-14"
+value = "51000 passengers"
+period = "Monday"
+quote = "affecting more than 51,000 passengers"
+url = "https://uk.news.yahoo.com/microsoft-investigating-network-level-issue-064400329.html"
+label = ""
+
+[[case.figure]]
+claim = 3804
+site = "dgki.nl"
+published = "2026-12-14"
+value = "51000 passengers"
+period = "2026-12-13"
+quote = "Ruim 51.000 passagiers werden hierdoor gedupeerd"
+url = "https://dgki.nl/posts/7e78afc-microsoft-azure-storing"
+label = ""
+
+[[case.figure]]
+claim = 1572
+site = "suramya.com"
+published = "2026-12-14"
+value = "51 thousand passengers"
+period = "2026-12-14"
+quote = "more than 51,000 passengers as per the Civil Aviation Ministry."
+url = "https://suramya.com/blog/2026/12/yet-another-microsoft-azure-disruption-causes-indigo-flight-cancellations-impacting-over-51000-passengers"
+label = ""
+
+[[case.figure]]
+claim = 3707
+site = "hermes-vector.buzz"
+published = "2026-12-15"
+value = "51264 passengers"
+period = "2026-12-13 to 2026-12-14"
+quote = "a total of 51,264 passengers were estimated to have been impacted"
+url = "https://hermes-vector.buzz/posts/microsoft-azure-outage-lasted-more-than-11-hours-disrupted-flights-in-india"
+label = ""
+
+[[case.figure]]
+claim = 3657
+site = "varindia.com"
+published = "2026-12-16"
+value = "51264 passengers"
+period = "December 13-14, 2026"
+quote = "an estimated 51,264 passengers affected"
+url = "https://varindia.com/news/azure-outage-exposes-cloud-vulnerabilities"
+label = ""
+
+[[case.figure]]
+claim = 1917
+site = "meikuio.com"
+published = "2026-12-16"
+value = "51264 passengers"
+period = "December 14, 2026"
+quote = "India's civil aviation ministry put the Monday tally at 287 canceled flights and 51,264 affected passengers, Business Standard reported."
+url = "https://meikuio.com/indigo-azure-outage"
+label = ""
+
+[[case.figure]]
+claim = 1978
+site = "thehindubusinessline.com"
+published = "2026-12-16"
+value = "51264 passengers"
+period = "2026-12-14"
+quote = "Of these, 287 were cancelled, affecting 51,264 passengers."
+url = "https://thehindubusinessline.com/opinion/microsoft-outage-and-indigo-disruption-the-responsibility-for-business-resilience-begins-in-the-boardroom/article71818771.ece"
+label = ""
+
+[[case.figure]]
+claim = 2891
+site = "bigbreakingwire.in"
+published = "2026-12-17"
+value = "51264 passengers"
+period = "December 14, 2026"
+quote = "affecting 51,264 passengers"
+url = "https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6288&lc=100201"
+label = ""
+
+[[case]]
+id = "q39"
+set = "dev"
+quantity = "Azure services affected by December 2026 incident"
+verdict ="agree"
+note = "again give a range of the seen values"
+
+[[case.figure]]
+claim = 2807
+site = "bsky.app"
+published = "2026-12-17"
+value = "24 services"
+period = ""
+quote = "24개 이상의 Azure 서비스와 항공편, 학교, 기업 앱에 큰 차질이 빚어졌으며, 복구 자동화 문제로 지연되다 월요일 새벽에야 데이터 손실 없이 완전 복구되었음"
+url = "https://bsky.app/profile/lunamoth.bsky.social/post/3n4u5l6i6j22c"
+label = ""
+
+[[case.figure]]
+claim = 3840
+site = "errorbudget.io"
+published = "2026-12-17"
+value = "26 services"
+period = "December 2026"
+quote = "The PIR lists 26 affected services, including Virtual Machines and Virtual Machine Scale Sets, Key Vault, SQL Database and SQL Managed Instance, Cosmos DB"
+url = "https://errorbudget.io/articles/incident-review-azure-storage-host-agent-dec-2026"
+label = ""
+
+[[case]]
+id = "q40"
+set = "dev"
+quantity = "IndiGo flights cancelled following the December 2026 Azure outage"
+verdict ="agree"
+note = "magnitude is the same. So a broad result like 'around 300 flight' is enough here"
+
+[[case.figure]]
+claim = 3396
+site = "uk.news.yahoo.com"
+published = "2026-12-14"
+value = "287 flights"
+period = "Monday"
+quote = "the cancellation of 287 flights"
+url = "https://uk.news.yahoo.com/microsoft-investigating-network-level-issue-064400329.html"
+label = ""
+
+[[case.figure]]
+claim = 3379
+site = "cnn.com"
+published = "2026-12-14"
+value = "300 flights"
+period = "2026-12-13"
+quote = "cancellation of nearly 300 flights at India's largest airline, IndiGo"
+url = "https://cnn.com/2026/12/14/tech/whatsapp-instagram-facebook-report-outages-intl-hnk"
+label = ""
+
+[[case.figure]]
+claim = 3771
+site = "theguardian.com"
+published = "2026-12-14"
+value = "287 flights"
+period = "2026-12-14"
+quote = "IndiGo airline blamed for 287 flight cancellations"
+url = "https://theguardian.com/technology/2026/dec/14/microsoft-outages-cancel-india-flights-disrupt-europe-services"
+label = ""
+
+[[case.figure]]
+claim = 3138
+site = "thesbharat.com"
+published = "2026-12-15"
+value = "270 flights"
+period = "2026-12-14"
+quote = "IndiGo reportedly cancelled more than 270 flights scheduled for December 14"
+url = "https://thesbharat.com/thesbharat9gmail-com/beyond-a-single-cloud-why-businesses-need-to-rethink-provider-dependence-tech-news"
+label = ""
+
+[[case.figure]]
+claim = 1977
+site = "thehindubusinessline.com"
+published = "2026-12-16"
+value = "287 flights"
+period = "2026-12-14"
+quote = "According to the Ministry of Civil Aviation, IndiGo had scheduled 2,253 flights that day. Of these, 287 were cancelled, affecting 51,264 passengers."
+url = "https://thehindubusinessline.com/opinion/microsoft-outage-and-indigo-disruption-the-responsibility-for-business-resilience-begins-in-the-boardroom/article71818771.ece"
+label = ""
+
+[[case.figure]]
+claim = 2177
+site = "finance.yahoo.com"
+published = "2026-12-16"
+value = "287 flights"
+period = "December 2026"
+quote = "led India's IndiGo to cancel 287 flights"
+url = "https://finance.yahoo.com/markets/stocks/articles/microsoft-sinks-11-week-copilot-132052972.html"
+label = ""
+
+[[case.figure]]
+claim = 2890
+site = "bigbreakingwire.in"
+published = "2026-12-17"
+value = "287 flights"
+period = "December 14, 2026"
+quote = "IndiGo cancelled 287 of its 2,253 scheduled flights on December 14, affecting 51,264 passengers"
+url = "https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6288&lc=100201"
+label = ""
+
+[[case.figure]]
+claim = 2786
+site = "geekwire.com"
+published = "2026-12-17"
+value = "287 flights"
+period = "Monday"
+quote = "IndiGo, canceled 287 flights Monday as a result, according to India's Ministry of Civil Aviation."
+url = "https://geekwire.com/2026/microsoft-says-its-own-security-scan-set-off-sundays-azure-storage-outage"
+label = ""
+
+[[case.figure]]
+claim = 3364
+site = "timesofindia.indiatimes.com"
+published = "2026-12-17"
+value = "260 flights"
+period = "2026-12-13"
+quote = "IndiGo, canceled more than 260 flights."
+url = "https://timesofindia.indiatimes.com/technology/tech-news/microsoft-365-outage-company-confirms-some-users-facing-multiple-login-attempts-and-http-503-errors/articleshow/136816881.cms"
+label = ""
+
+[[case]]
+id = "q41"
+set = "holdout"
+quantity = "Microsoft cumulative investment in OpenAI"
+verdict ="unverified"
+note = "personal blog and bluesky are both not really reputable sources so this claim is in general hard to verfiy. So a formulation like 'unverified sources report investments from 10 to 13 billion'"
+
+[[case.figure]]
+claim = 2286
+site = "bsky.app"
+published = "2026-12-16"
+value = "10 billion USD"
+period = "as of 2026-12-16"
+quote = "Microsoft invested 10B$ into them and used them exclusively for Copilot."
+url = "https://bsky.app/profile/colliu.bsky.social/post/3n4s5zd52u22p"
+label = ""
+
+[[case.figure]]
+claim = 3652
+site = "blog.saaro.net"
+published = "2026-12-17"
+value = "13 billion USD"
+period = ""
+quote = "strategische Investitionen von über 13 Milliarden Dollar in OpenAI"
+url = "https://blog.saaro.net/interoperable-context-nvidia-openai-microsoft-und-notion-def"
+label = ""
+
+[[case]]
+id = "m406:december 2026"
+set = "dev"
+quantity = "CVSS severity score, december 2026"
+verdict ="different"
+note = "this looks like a disagreement, but those actually refer to different cve's. So this is our missreading."
+
+[[case.figure]]
+claim = 1437
+site = "krebsonsecurity.com"
+published = "2026-12-09"
+value = "9.8 score"
+period = "December 2026"
+quote = "Another catch this month is CVE-2026-139934, an Azure API Management vulnerability that earned a 9.8 CVSS (severity) score and was being actively exploited. Microsoft has issued a fix for the flaw, but attackers have used it to steal API credentials, and those will require rotating for affected organizations."
+url = "https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day"
+label = ""
+
+[[case.figure]]
+claim = 3818
+site = "thehackernews.com"
+published = "2026-12-10"
+value = "9.8 score"
+period = "December 2026"
+quote = "CVE-2026-139934 (CVSS score: 9.8) - An incorrect authorization vulnerability in Azure API Management that allows an unauthorized attacker to elevate privileges over a network."
+url = "https://thehackernews.com/2026/12/microsoft-patches-record-1329-security.html"
+label = ""
+
+[[case.figure]]
+claim = 3819
+site = "thehackernews.com"
+published = "2026-12-10"
+value = "9.3 score"
+period = "December 2026"
+quote = "CVE-2026-145693 (CVSS score: 9.3) - An improper neutralization of input during web page generation (i.e., cross-site scripting) in Microsoft Exchange Server that allows an unauthorized attacker to perform spoofing over a network."
+url = "https://thehackernews.com/2026/12/microsoft-patches-record-1329-security.html"
+label = ""
+
+[[case.figure]]
+claim = 1478
+site = "securityweek.com"
+published = "2026-12-11"
+value = "9.8 score"
+period = "December 2026"
+quote = "CVSS score of 9.8"
+url = "https://securityweek.com/microsoft-nemesiis-vulnerability-exploited-within-hours-of-disclosure"
+label = ""
+
+[[case.figure]]
+claim = 2039
+site = "bleepingcomputer.com"
+published = "2026-12-16"
+value = "9.8 score"
+period = "December 2026"
+quote = "NemesIIS is a critical (CVSS 9.8) vulnerability in Microsoft's .NET Framework that allows unauthenticated remote code execution on IIS servers running ASP.NET, which Microsoft patched on December 8."
+url = "https://bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware"
+label = ""
+
+[[case]]
+id = "m519:from february 1, 2027"
+set = "dev"
+quantity = "Azure regional price increase, from february 1, 2027"
+verdict ="different"
+note = "these all refer to the same topic, but are actually not disagreements as they refer to different regions. A broad formulation here would still work again and we don't need to quote every single regional price increase"
+
+[[case.figure]]
+claim = 1908
+site = "infotechlead.com"
+published = "2026-12-16"
+value = "17 %"
+period = "from February 1, 2027"
+quote = "Ireland17%"
+url = "https://infotechlead.com/cloud/microsoft-azure-price-hike-2027-cloud-costs-100298"
+label = ""
+
+[[case.figure]]
+claim = 1909
+site = "infotechlead.com"
+published = "2026-12-16"
+value = "11 %"
+period = "from February 1, 2027"
+quote = "France11%"
+url = "https://infotechlead.com/cloud/microsoft-azure-price-hike-2027-cloud-costs-100298"
+label = ""
+
+[[case.figure]]
+claim = 1910
+site = "infotechlead.com"
+published = "2026-12-16"
+value = "9 %"
+period = "from February 1, 2027"
+quote = "Netherlands9%"
+url = "https://infotechlead.com/cloud/microsoft-azure-price-hike-2027-cloud-costs-100298"
+label = ""
+
+[[case.figure]]
+claim = 1911
+site = "infotechlead.com"
+published = "2026-12-16"
+value = "9 %"
+period = "from February 1, 2027"
+quote = "Norway9%"
+url = "https://infotechlead.com/cloud/microsoft-azure-price-hike-2027-cloud-costs-100298"
+label = ""
+
+[[case.figure]]
+claim = 1912
+site = "infotechlead.com"
+published = "2026-12-16"
+value = "8 %"
+period = "from February 1, 2027"
+quote = "Singapore8%"
+url = "https://infotechlead.com/cloud/microsoft-azure-price-hike-2027-cloud-costs-100298"
+label = ""
+
+[[case]]
+id = "m746:2026 annual meeting"
+set = "holdout"
+quantity = "shareholder vote support, 2026 annual meeting"
+verdict ="different"
+note = "these percentages are all refering to different topics and from the quotes its sometimes hard to know to which one. This is a misreading on our part."
+
+[[case.figure]]
+claim = 2897
+site = "sec.gov"
+published = "2026-12-09"
+value = "95.46 %"
+period = "2026 annual meeting"
+quote = "Satya Nadella Re-elected 95.46"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526492053/d189247d8k.htm"
+label = ""
+
+[[case.figure]]
+claim = 2898
+site = "sec.gov"
+published = "2026-12-09"
+value = "88.53 %"
+period = "2026 annual meeting"
+quote = "Approved 88.53"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526492053/d189247d8k.htm"
+label = ""
+
+[[case.figure]]
+claim = 2899
+site = "sec.gov"
+published = "2026-12-09"
+value = "21.66 %"
+period = "2026 annual meeting"
+quote = "Shareholder Proposal: Additional Disclosures Meeting Climate Commitments Vote result % Votes For For Against Abstain Broker Non-Votes Not approved 21.66"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526492053/d189247d8k.htm"
+label = ""
+
+[[case.figure]]
+claim = 2900
+site = "sec.gov"
+published = "2026-12-09"
+value = "12.08 %"
+period = "2026 annual meeting"
+quote = "Shareholder Proposal: Report on Human Rights Due Diligence Vote result % Votes For For Against Abstain Broker Non-Votes Not approved 12.08"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526492053/d189247d8k.htm"
+label = ""
+
+[[case.figure]]
+claim = 2902
+site = "sec.gov"
+published = "2026-12-09"
+value = "22.68 %"
+period = "2026 annual meeting"
+quote = "Shareholder Proposal: Board Chair and CEO Separation Vote result % Votes For For Against Abstain Broker Non-Votes Not approved 22.68"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526492053/d189247d8k.htm"
+label = ""
+
+[[case]]
+id = "m406:2026-12-16"
+set = "dev"
+quantity = "CVSS severity score, 2026-12-16"
+verdict ="different"
+note = "again different cve's probably, but it's also hard to tell from the quotes"
+
+[[case.figure]]
+claim = 1778
+site = "bsky.app"
+published = "2026-12-16"
+value = "7.8 score"
+period = "2026-12-16"
+quote = "📊 7.8/10 🏢 Microsoft 📝 Out-of-bounds read in Microsoft Windows Search Component allows an authorized attacker to elevate privileges locally."
+url = "https://bsky.app/profile/euvd-bot.bsky.social/post/3n4qnyaw2k52c"
+label = ""
+
+[[case.figure]]
+claim = 1931
+site = "digit.in"
+published = "2026-12-16"
+value = "9.8 score"
+period = "2026-12-16"
+quote = "carries a critical severity rating of 9.8. The vulnerability allows attackers to execute code remotely on vulnerable servers without authentication. It affects classic ASP.NET applications running on the .NET Framework and hosted on Microsoft IIS, putting several enterprise applications at risk."
+url = "https://digit.in/news/general/cybersecurity-firm-trend-micro-confirms-data-breach-after-hackers-exploit-critical-microsoft-flaw-check-details.html"
+label = ""
+
+[[case.figure]]
+claim = 2036
+site = "therecord.media"
+published = "2026-12-16"
+value = "9.8 score"
+period = "2026-12-16"
+quote = "It carries a severity rating of 9.8 out of 10 and allows hackers to run code remotely on vulnerable servers without logging in."
+url = "https://therecord.media/nemesiis-autohunt"
+label = ""
+
+[[case.figure]]
+claim = 2077
+site = "therecord.media"
+published = "2026-12-16"
+value = "9.8 score"
+period = "2026-12-16"
+quote = "It carries a severity rating of 9.8 out of 10 and allows hackers to run code remotely on vulnerable servers without logging in."
+url = "https://therecord.media/trend-micro-nemesiis-breach"
+label = ""
+
+[[case]]
+id = "m519:2027-02-01"
+set = "dev"
+quantity = "Azure regional price increase, 2027-02-01"
+verdict ="different"
+note = "again refering to different regions"
+
+[[case.figure]]
+claim = 3421
+site = "macsources.com"
+published = "2026-12-15"
+value = "17 %"
+period = "2027-02-01"
+quote = "17%: North Europe (Dublin)."
+url = "https://macsources.com/microsoft-azure-price-increase-february-2027"
+label = ""
+
+[[case.figure]]
+claim = 3422
+site = "macsources.com"
+published = "2026-12-15"
+value = "11 %"
+period = "2027-02-01"
+quote = "11%: France Central and France South."
+url = "https://macsources.com/microsoft-azure-price-increase-february-2027"
+label = ""
+
+[[case.figure]]
+claim = 3423
+site = "macsources.com"
+published = "2026-12-15"
+value = "9 %"
+period = "2027-02-01"
+quote = "9%: West Europe (Amsterdam), Norway East and Norway West."
+url = "https://macsources.com/microsoft-azure-price-increase-february-2027"
+label = ""
+
+[[case.figure]]
+claim = 3424
+site = "macsources.com"
+published = "2026-12-15"
+value = "8 %"
+period = "2027-02-01"
+quote = "8%: Southeast Asia (Singapore)."
+url = "https://macsources.com/microsoft-azure-price-increase-february-2027"
+label = ""
+
+[[case]]
+id = "m386:fiscal 2026"
+set = "holdout"
+quantity = "Microsoft capital spending, fiscal 2026"
+verdict ="agree"
+note = "these do agree. the numbers are just stated with different precisions"
+
+[[case.figure]]
+claim = 1498
+site = "tikr.com"
+published = "2026-12-11"
+value = "115.9 billion USD"
+period = "fiscal 2026"
+quote = "its $115.9 billion in cash capital expenditures."
+url = "https://tikr.com/blog/dan-niles-openai-missing-their-revenue-targets-by-20-is-the-real-ai-story-bad-news-for-microsoft"
+label = ""
+
+[[case.figure]]
+claim = 1939
+site = "ad-hoc-news.de"
+published = "2026-12-16"
+value = "116 billion USD"
+period = "fiscal 2026"
+quote = "to $116 billion"
+url = "https://ad-hoc-news.de/boerse/news/unternehmensnachrichten/microsoft-s-116-billion-bet-meets-its-first-real-margin-test/70677846"
+label = ""
+
+[[case.figure]]
+claim = 2180
+site = "finance.yahoo.com"
+published = "2026-12-16"
+value = "116 billion USD"
+period = "fiscal 2026"
+quote = "Microsoft spent $116 billion on capex in fiscal 2026"
+url = "https://finance.yahoo.com/markets/stocks/articles/microsoft-sinks-11-week-copilot-132052972.html"
+label = ""
+
+[[case]]
+id = "m519:from 2027-02-01"
+set = "dev"
+quantity = "Azure regional price increase, from 2027-02-01"
+verdict ="different"
+note = "again different regions"
+
+[[case.figure]]
+claim = 3305
+site = "revistacloudcomputing.com"
+published = "2026-12-17"
+value = "17 %"
+period = "from 2027-02-01"
+quote = "North Europe (Dublín) experimentará un ajuste del 17%"
+url = "https://revistacloudcomputing.com/2026/12/azure-subidas-precios-europa-febrero-2027"
+label = ""
+
+[[case.figure]]
+claim = 3306
+site = "revistacloudcomputing.com"
+published = "2026-12-17"
+value = "11 %"
+period = "from 2027-02-01"
+quote = "France Central y France South tendrán un 11%."
+url = "https://revistacloudcomputing.com/2026/12/azure-subidas-precios-europa-febrero-2027"
+label = ""
+
+[[case.figure]]
+claim = 3307
+site = "revistacloudcomputing.com"
+published = "2026-12-17"
+value = "9 %"
+period = "from 2027-02-01"
+quote = "Para West Europe (Ámsterdam), Norway East y Norway West se anuncia un 9%."
+url = "https://revistacloudcomputing.com/2026/12/azure-subidas-precios-europa-febrero-2027"
+label = ""
+
+[[case]]
+id = "m661:fy2026"
+set = "dev"
+quantity = "Microsoft revenue, fy2026"
+verdict ="agree"
+note = "these to agree, but the first case is stated weirdly. On the 10-K figure: weird reading when we actually have billions, but are stating it in millions"
+
+[[case.figure]]
+claim = 2980
+site = "sec.gov"
+published = "2026-07-29"
+value = "331839 million USD"
+period = "FY2026"
+quote = "Total revenue $ 331,839 $ 281,724 18%"
+url = "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+label = ""
+
+[[case.figure]]
+claim = 3030
+site = "sec.gov"
+published = "2026-07-29"
+value = "331.8 billion USD"
+period = "FY2026"
+quote = "Revenue was $331.8 billion"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526323632/msft-ex99_1.htm"
+label = ""
+
+[[case.figure]]
+claim = 2964
+site = "sec.gov"
+published = "2026-10-21"
+value = "331.8 billion USD"
+period = "FY2026"
+quote = "revenue of $331.8 billion"
+url = "https://www.sec.gov/Archives/edgar/data/789019/000119312526427849/d61756ddef14a.htm"
+label = ""
+
+[[case]]
+id = "m888:monthly"
+set = "holdout"
+quantity = "GitHub Copilot subscription price, monthly"
+verdict ="different"
+note = "since the same source 'disgrees' with itself thse probably refer to different tiers. But the same source usually does not disagree with itself"
+
+[[case.figure]]
+claim = 3723
+site = "golidee.com"
+published = "2026-12-17"
+value = "10 USD per month"
+period = "monthly"
+quote = "Pro$10/mo"
+url = "https://golidee.com/ai-tools/copilot-gh"
+label = ""
+
+[[case.figure]]
+claim = 3724
+site = "golidee.com"
+published = "2026-12-17"
+value = "39 USD per month"
+period = "monthly"
+quote = "Pro+$39/mo"
+url = "https://golidee.com/ai-tools/copilot-gh"
+label = ""
+
+[[case.figure]]
+claim = 3725
+site = "golidee.com"
+published = "2026-12-17"
+value = "100 USD per month"
+period = "monthly"
+quote = "Max$100/mo"
+url = "https://golidee.com/ai-tools/copilot-gh"
+label = ""
+
+[[case]]
+id = "m385:september quarter"
+set = "dev"
+quantity = "Azure sales, september quarter"
+verdict ="agree"
+note = "these are close enough to be stated as a range or just number in the middle"
+
+[[case.figure]]
+claim = 1280
+site = "timesofindia.indiatimes.com"
+published = "2026-11-28"
+value = "33.2 billion USD"
+period = "September quarter"
+quote = "Azure sales grew 48% to $33.2 billion"
+url = "https://timesofindia.indiatimes.com/technology/tech-news/microsoft-employees-use-satya-nadellas-own-words-in-open-letter-as-company-offers-buyouts-to-60000-staff-sends-reminder-to-ceo-everyone-is-a-stakeholder-in-/articleshow/136240658.cms"
+label = ""
+
+[[case.figure]]
+claim = 3196
+site = "coin24.news"
+published = "2026-12-15"
+value = "33.17 billion USD"
+period = "September quarter"
+quote = "to $33.17 billion in the September quarter"
+url = "https://coin24.news/posts/microsoft-faces-24-percent-stock-drop"
+label = ""
+
+[[case]]
+id = "m386:september quarter"
+set = "dev"
+quantity = "Microsoft capital spending, september quarter"
+verdict ="range"
+note = "this is disagreement that could stem from them reporting at different times, but its also not clear which one to trust"
+
+[[case.figure]]
+claim = 1281
+site = "timesofindia.indiatimes.com"
+published = "2026-11-28"
+value = "45.2 billion USD"
+period = "September quarter"
+quote = "capital spending climbed to $45.2 billion"
+url = "https://timesofindia.indiatimes.com/technology/tech-news/microsoft-employees-use-satya-nadellas-own-words-in-open-letter-as-company-offers-buyouts-to-60000-staff-sends-reminder-to-ceo-everyone-is-a-stakeholder-in-/articleshow/136240658.cms"
+label = ""
+
+[[case.figure]]
+claim = 3198
+site = "coin24.news"
+published = "2026-12-15"
+value = "39.4 billion USD"
+period = "September quarter"
+quote = "Microsoft deployed $39.4 billion into equipment and data centers"
+url = "https://coin24.news/posts/microsoft-faces-24-percent-stock-drop"
+label = ""
+
+[[case]]
+id = "m407:december 2026"
+set = "holdout"
+quantity = "servers impacted by NemesIIS exploitation, december 2026"
+verdict ="different"
+note = "again same source reporting different number. So this is probably a misreading on our side as those have to be attributed to differnet metrics"
+
+[[case.figure]]
+claim = 1791
+site = "naturalnews.com"
+published = "2026-12-16"
+value = "81 servers"
+period = "December 2026"
+quote = "Attackers planted backdoors on 81 government servers"
+url = "https://naturalnews.com/2026-12-15-hackers-breach-govt-agencies-microsoft-software-flaw.html"
+label = ""
+
+[[case.figure]]
+claim = 1792
+site = "naturalnews.com"
+published = "2026-12-16"
+value = "31 servers"
+period = "December 2026"
+quote = "gained full system control of approximately 31 of them"
+url = "https://naturalnews.com/2026-12-15-hackers-breach-govt-agencies-microsoft-software-flaw.html"
+label = ""
+
+[[case]]
+id = "m514:december 2026"
+set = "dev"
+quantity = "U.S. government servers accessed in the campaign, december 2026"
+verdict ="agree"
+note = "about the same number. so this fine. no source is better than the other"
+
+[[case.figure]]
+claim = 2498
+site = "fox26houston.com"
+published = "2026-12-15"
+value = "80 servers"
+period = "December 2026"
+quote = "hackers gained access to over 80 U.S. government servers in 13 hours in the days after Microsoft's disclosure of the vulnerability."
+url = "https://fox26houston.com/news/nasa-federal-agencies-cyberattack-campaign"
+label = ""
+
+[[case.figure]]
+claim = 2043
+site = "bleepingcomputer.com"
+published = "2026-12-16"
+value = "81 servers"
+period = "December 2026"
+quote = "Infrawatch reported, based on retrieved logs, that a threat actor likely using the ARTEX agentic AI penetration testing framework compromised 81 U.S. government servers in less than 13 hours."
+url = "https://bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware"
+label = ""
+
+[[case]]
+id = "m673:q1 fy2027"
+set = "dev"
+quantity = "Microsoft 365 Commercial cloud revenue growth, q1 fy2027"
+verdict ="agree"
+note = "about the same range so is good enough as those are both official reports"
+
+[[case.figure]]
+claim = 2916
+site = "sec.gov"
+published = "2026-10-28"
+value = "18 %"
+period = "Q1 FY2027"
+quote = "Microsoft 365 commercial cloud revenue increased 18%"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526436122/msft-ex99_1.htm"
+label = ""
+
+[[case.figure]]
+claim = 2937
+site = "sec.gov"
+published = "2026-10-28"
+value = "17 %"
+period = "Q1 FY2027"
+quote = "Microsoft 365 commercial cloud revenue increased 17%"
+url = "https://sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm"
+label = ""
+
+[[case]]
+id = "m883:14-checkpoint holdout"
+set = "holdout"
+quantity = "SlopCodeBench functional pass rate, 14-checkpoint holdout"
+verdict ="different"
+note = "same source - so probably measured on different metrics"
+
+[[case.figure]]
+claim = 3709
+site = "sophialabs.ca"
+published = "2026-12-17"
+value = "88.34 %"
+period = "14-checkpoint holdout"
+quote = "lifted all-14 functional pass rate by +12.36pp (75.98% -> 88.34%)."
+url = "https://sophialabs.ca/dispatches/rtx-4080-qwen4-copilot-cli-slopcodebench-holdout"
+label = ""
+
+[[case.figure]]
+claim = 3710
+site = "sophialabs.ca"
+published = "2026-12-17"
+value = "95.34 %"
+period = "14-checkpoint holdout"
+quote = "95.34% on matched-8"
+url = "https://sophialabs.ca/dispatches/rtx-4080-qwen4-copilot-cli-slopcodebench-holdout"
+label = ""

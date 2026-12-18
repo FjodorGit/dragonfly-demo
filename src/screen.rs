@@ -2,7 +2,6 @@
 //! model labels the rest in batches, and code turns the labels into verdicts.
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::entity::Relation;
 use futures::StreamExt;
 use std::collections::HashMap;
@@ -13,7 +12,6 @@ use domain::screen::{
 
 use crate::agents::openai::{OpenAi, request_body};
 use crate::agents::screen_leads::{self, Entity, Input, LeadIn, TASK};
-use crate::store::model::ModelCallLog;
 use crate::store::screen::{LeadToScreen, NewScreen};
 use crate::store::{CompanyId, Store};
 
@@ -158,29 +156,17 @@ pub async fn screen(
             questions,
             leads: &lead_in,
         };
-        let started_at = Utc::now();
         let call = screen_leads::run(client, model, &input).await;
-        (n, chunk, started_at, call)
+        (n, chunk, call)
     }))
     .buffer_unordered(CONCURRENCY);
     let mut waiting = with_copies(&mut ask.iter().map(|l| l.id));
-    while let Some((n, chunk, started_at, call)) = calls.next().await {
+    while let Some((n, chunk, call)) = calls.next().await {
         let here = with_copies(&mut chunk.iter().map(|l| l.id));
         waiting -= here;
         summary.input_tokens += u64::from(call.usage.input_tokens);
         summary.output_tokens += u64::from(call.usage.output_tokens);
-        let call_id = store
-            .log_model_call(&ModelCallLog {
-                task: TASK,
-                model: &call.model,
-                request: &call.request,
-                response: call.response.as_ref(),
-                error: call.result.as_ref().err().map(|e| e.to_string()),
-                input_tokens: call.usage.input_tokens,
-                output_tokens: call.usage.output_tokens,
-                started_at,
-            })
-            .await?;
+        let call_id = store.log_model_call(TASK, &call).await?;
 
         let raw = match call.result {
             Ok(raw) => raw,

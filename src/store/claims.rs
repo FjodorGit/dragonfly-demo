@@ -45,8 +45,6 @@ pub struct ExtractCandidate {
     pub text: String,
     pub published_at: Option<DateTime<Utc>>,
     pub story: Option<i64>,
-    /// The rules of its newest successful main reading; None if never read.
-    pub read_under: Option<String>,
 }
 
 pub struct NewExtraction<'a> {
@@ -89,6 +87,7 @@ pub struct RunReading {
 
 pub struct RunInfo {
     pub id: ExtractionRunId,
+    pub company_id: CompanyId,
     pub model: String,
     pub label: Option<String>,
 }
@@ -115,7 +114,7 @@ impl Store {
     pub async fn extraction_run(&self, id: ExtractionRunId) -> sqlx::Result<RunInfo> {
         sqlx::query_as!(
             RunInfo,
-            "select id, model, label from extraction_run where id = $1",
+            "select id, company_id, model, label from extraction_run where id = $1",
             id
         )
         .fetch_one(&self.pool)
@@ -156,40 +155,47 @@ impl Store {
         }
     }
 
+    /// None includes all readings for comparison; true selects unread, false outdated.
     pub async fn extract_candidates(
         &self,
         company: CompanyId,
+        unread: Option<bool>,
     ) -> sqlx::Result<Vec<ExtractCandidate>> {
         sqlx::query_as!(
             ExtractCandidate,
             r#"with current as (
                  select distinct on (ls.lead_id) ls.lead_id, ls.story_id
                  from lead_story ls join story s on s.id = ls.story_id
-                 where s.company_id = $1
-                 order by ls.lead_id, ls.id desc)
+                 where s.company_id = $1 and (select verdict from lead_screen x
+                     where x.company_id = $1 and x.lead_id = ls.lead_id order by x.id desc limit 1) = 'follow'
+                 order by ls.lead_id, ls.id desc),
+             available as (
+                 select d.id, cur.story_id, d.filing_accession, d.filing_form
+                 from document d left join current cur on cur.lead_id = d.lead_id
+                 where (cur.story_id is not null or (d.company_id = $1 and d.lead_id is null))
+                   and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement'))
              select d.id, d.kind, d.filing_form, case when regexp_replace(l.filing_form, '/A$', '') <> all($2) then l.filing_filer end as "filer?",
                     coalesce(l.site, substring(d.url from '://(?:www\.)?([^/:]+)')) as site,
                     d.title, d.text, d.published_at,
                     coalesce(l.filing_cik = co.cik and regexp_replace(l.filing_form, '/A$', '') <> all($2),
                              d.kind in ('annual_report', 'proxy_statement')) as "own!",
-                    cur.story_id as "story?",
-                    (select e.rule_version from extraction e join extraction_run r on r.id = e.run_id
-                     where e.document_id = d.id and r.purpose = 'main' and e.error is null
-                     order by e.id desc limit 1) as read_under
-             from document d
+                    a.story_id as "story?"
+             from available a join document d on d.id = a.id
              left join lead l on l.id = d.lead_id
-             join company co on co.id = d.company_id
-             left join current cur on cur.lead_id = d.lead_id
-             where d.company_id = $1
-               and d.kind in ('article', 'post', 'filing', 'annual_report', 'proxy_statement')
-               -- One filing stored twice (at setup and by fetching) is read once.
-               and not exists (select 1 from document o
-                               where o.company_id = d.company_id and o.id < d.id
-                                 and o.filing_accession = d.filing_accession
-                                 and o.filing_form = d.filing_form)
+             join company co on co.id = $1
+             left join lateral (
+                 select e.rule_version from extraction e join extraction_run r on r.id = e.run_id
+                 where e.document_id = d.id and r.company_id = $1 and r.purpose = 'main' and e.error is null
+                 order by e.id desc limit 1) last_read on true
+             where ($3::boolean is null or ($3 and last_read.rule_version is null)
+                    or (not $3 and last_read.rule_version <> $4))
+               and not exists (select 1 from available o where o.id < a.id
+                                 and o.filing_accession = a.filing_accession and o.filing_form = a.filing_form)
              order by d.published_at nulls last, d.id"#,
             company,
             &others_forms(),
+            unread,
+            RULE_VERSION,
         )
         .fetch_all(&self.pool)
         .await
@@ -207,11 +213,13 @@ impl Store {
                  where s.company_id = $1
                  order by ls.lead_id, ls.id desc),
                scr as (
-                 select distinct on (x.lead_id) x.lead_id, x.method, x.general, x.question_ids
+                 select distinct on (x.lead_id) x.lead_id, x.verdict, x.method, x.general, x.question_ids
                  from lead_screen x where x.company_id = $1 order by x.lead_id, x.id desc)
-             select c.story_id, l.site, coalesce(scr.method, 'model') as "method!", scr.general,
-                    coalesce(scr.question_ids, '{}') as "question_ids!"
-             from cur c join lead l on l.id = c.lead_id left join scr on scr.lead_id = c.lead_id"#,
+             select c.story_id, l.site, scr.method, scr.general, scr.question_ids,
+                    exists (select 1 from source so join source_standing st on st.source_id = so.id
+                            where so.site = l.site and st.company_id = $1 and st.state = 'followed') as "source!"
+             from cur c join lead l on l.id = c.lead_id
+             join scr on scr.lead_id = c.lead_id and scr.verdict = 'follow'"#,
             company,
         )
         .fetch_all(&self.pool)
@@ -222,7 +230,7 @@ impl Store {
                 (
                     r.story_id,
                     r.site,
-                    followed(&r.method, r.general, r.question_ids),
+                    followed(&r.method, r.general, r.question_ids, r.source),
                 )
             })
             .collect())
@@ -412,8 +420,9 @@ async fn promote(
     sqlx::query!(
         "update topic t set state = 'active'
          where t.company_id = $1 and t.run_id is not distinct from $2 and t.state = 'proposed'
-           and (select count(distinct coalesce(d.source_id, -d.id))
+           and (select count(distinct coalesce(s.site, substring(d.url from '://(?:www[.])?([^/:]+)'), d.url))
                 from claim_topic ct join claim c on c.id = ct.claim_id join document d on d.id = c.document_id
+                left join source s on s.id = d.source_id
                 where ct.topic_id = t.id and c.rejection is null) >= $3",
         company,
         scope,
@@ -424,8 +433,9 @@ async fn promote(
     sqlx::query!(
         "update metric m set state = 'active'
          where m.company_id = $1 and m.run_id is not distinct from $2 and m.state = 'proposed'
-           and (select count(distinct coalesce(d.source_id, -d.id))
+           and (select count(distinct coalesce(s.site, substring(d.url from '://(?:www[.])?([^/:]+)'), d.url))
                 from claim c join document d on d.id = c.document_id
+                left join source s on s.id = d.source_id
                 where c.metric_id = m.id and c.rejection is null) >= $3",
         company,
         scope,
@@ -474,7 +484,11 @@ pub struct ArticleScore {
 }
 
 impl Store {
-    pub async fn documents_brief(&self, ids: &[i64]) -> sqlx::Result<Vec<DocumentBrief>> {
+    pub async fn documents_brief(
+        &self,
+        company: CompanyId,
+        ids: &[i64],
+    ) -> sqlx::Result<Vec<DocumentBrief>> {
         sqlx::query_as!(
             DocumentBrief,
             r#"select d.id, d.url, d.title, s.site as "site?", d.kind, d.published_at,
@@ -482,10 +496,11 @@ impl Store {
                       x.method as "screen_method?"
              from document d left join source s on s.id = d.source_id
              left join lateral (select ls.question_ids, ls.general, ls.method from lead_screen ls
-                                where ls.lead_id = d.lead_id and ls.company_id = d.company_id
+                                where ls.lead_id = d.lead_id and ls.company_id = $2
                                 order by ls.id desc limit 1) x on true
              where d.id = any($1) order by d.published_at nulls last, d.id"#,
-            ids
+            ids,
+            company
         )
         .fetch_all(&self.pool)
         .await
@@ -508,18 +523,20 @@ impl Store {
         sqlx::query_as!(
             RunLabel,
             r#"select 'topic' as "kind!", t.name as "name!", t.state as "state!", null::text as unit,
-                      count(c.id) as "claims!", count(distinct coalesce(d.source_id, -d.id)) as "sources!"
+                      count(c.id) as "claims!", count(distinct coalesce(s.site, substring(d.url from '://(?:www\.)?([^/:]+)'), d.url)) as "sources!"
              from topic t
              left join claim_topic ct on ct.topic_id = t.id
              left join claim c on c.id = ct.claim_id and c.rejection is null
              left join document d on d.id = c.document_id
+             left join source s on s.id = d.source_id
              where t.run_id = $1 group by t.id
              union all
              select 'metric', m.name, m.state, m.unit,
-                    count(c.id), count(distinct coalesce(d.source_id, -d.id))
+                    count(c.id), count(distinct coalesce(s.site, substring(d.url from '://(?:www\.)?([^/:]+)'), d.url))
              from metric m
              left join claim c on c.metric_id = m.id and c.rejection is null
              left join document d on d.id = c.document_id
+             left join source s on s.id = d.source_id
              where m.run_id = $1 group by m.id
              order by 1 desc, 5 desc, 2"#,
             run

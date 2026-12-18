@@ -1,14 +1,19 @@
 mod agents;
+mod alert;
 mod analyst;
+mod answers;
 mod api;
+mod eval;
 mod evidence;
 mod extract;
 mod facts;
 mod fetch;
 mod figures;
+mod follow;
 mod group;
 mod headline;
 mod ingest;
+mod overview;
 mod people;
 mod profile;
 mod questions;
@@ -20,15 +25,16 @@ mod select;
 mod sources;
 mod store;
 mod subquestions;
+mod tiers;
 mod tools;
 
 use anyhow::{Context, Result, bail};
 use chrono::{Duration, Utc};
 use clap::{Parser, Subcommand};
-use domain::lead::Query;
+use domain::lead::{EntryPoint, Query};
 use domain::plan::{plan, ranked};
 
-use sources::entry::{EntryPoints, Search};
+use sources::entry::EntryPoints;
 use sources::google_resolve::GoogleResolver;
 use sources::http::Http;
 use sources::web::Web;
@@ -36,31 +42,9 @@ use store::claims::Purpose;
 use store::model::CompanyRow;
 use store::{CompanyId, Store};
 
-/// Mid-tier reasoning model for one-off calls per company. Override with DRAGONFLY_MODEL_SELECT.
-const DEFAULT_SELECT_MODEL: &str = "gpt-6.1-terra";
-/// Name matching is easy; the cheapest model. Override with DRAGONFLY_MODEL_RESOLVE.
-const DEFAULT_RESOLVE_MODEL: &str = "gpt-6-luna";
-/// Labels many short leads; the cheapest model. Override with DRAGONFLY_MODEL_SCREEN.
-const DEFAULT_SCREEN_MODEL: &str = "gpt-6-luna";
-/// Reads documents into claims. Override with DRAGONFLY_MODEL_EXTRACT.
-const DEFAULT_EXTRACT_MODEL: &str = "gpt-6-luna";
-/// One call per run that shapes everything read after it, so the stronger model.
-const DEFAULT_QUESTIONS_MODEL: &str = "gpt-6.1-terra";
 const ANALYSIS_REPORT: &str = "reports/analysis.md";
 /// Claims linked per run, so that a new question is worked through over several runs.
 const LINK_CLAIMS: usize = 300;
-/// Override with DRAGONFLY_MODEL_LINK.
-const DEFAULT_LINK_MODEL: &str = "gpt-6.1-terra";
-/// Comparing dates and periods across claims. Override with DRAGONFLY_MODEL_FIGURES.
-const DEFAULT_FIGURES_MODEL: &str = "gpt-6.1-terra";
-/// Tells repeats from look-alikes. Override with DRAGONFLY_MODEL_FACTS.
-const DEFAULT_FACTS_MODEL: &str = "gpt-6.1-terra";
-/// One small call that decides what all evidence is collected for, so the most capable model.
-/// Override with DRAGONFLY_MODEL_SPLIT.
-const DEFAULT_SPLIT_MODEL: &str = "gpt-6.3-astra";
-/// One call, and the first thing the reader sees. Override with DRAGONFLY_MODEL_HEADLINE.
-const DEFAULT_HEADLINE_MODEL: &str = "gpt-6.1-terra";
-const DEFAULT_ANALYST_MODEL: &str = "gpt-6.1-terra";
 /// Questions analyzed at once.
 const ANALYSTS: usize = 6;
 /// Documents read per company and run.
@@ -98,18 +82,8 @@ enum Command {
     /// Search for new leads and process them. All companies unless one is named.
     Run {
         company: Option<String>,
-        /// Most leads to screen per company in this run.
-        #[arg(long, default_value_t = 2000)]
-        screen_limit: i64,
-        /// Most stories to fetch per company in this run.
-        #[arg(long, default_value_t = FETCH_STORIES)]
-        fetch_stories: usize,
-        /// Most documents to read into claims per company in this run.
-        #[arg(long, default_value_t = EXTRACT_DOCUMENTS)]
-        extract_documents: usize,
-        /// Claims checked against the subquestions, at most.
-        #[arg(long, default_value_t = LINK_CLAIMS)]
-        link_claims: usize,
+        #[command(flatten)]
+        limits: Limits,
     },
     /// Serve the primer: the read API, and the built interface if there is one.
     Serve {
@@ -130,9 +104,32 @@ enum Command {
         #[arg(default_value = "{}")]
         arguments: String,
     },
-    /// Query entry points by hand and print JSON. Stores nothing.
+    /// Inspect sources and compare models. Model comparisons log their calls.
     #[command(subcommand)]
     Debug(Debug),
+    /// Score the system's decisions against answers we worked out ourselves.
+    #[command(subcommand)]
+    Eval(Eval),
+}
+
+#[derive(Subcommand)]
+enum Eval {
+    /// Write the figures and sources to label, without the system's decisions; labels already
+    /// written are kept.
+    Export {
+        company: String,
+        #[arg(long, default_value = "eval")]
+        dir: std::path::PathBuf,
+    },
+    /// Compare the labels with what the system decides now, and list every miss.
+    Score {
+        company: String,
+        #[arg(long, default_value = "eval")]
+        dir: std::path::PathBuf,
+        /// Score the held-out cases too.
+        #[arg(long)]
+        holdout: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -145,7 +142,8 @@ enum Step {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Extract segments, products, competitors, partners and executives from the latest 10-K.
+    /// Extract segments, products, competitors, partners, executives, revenue sources,
+    /// competition and risks from the latest 10-K.
     Profile {
         company: String,
         #[arg(long)]
@@ -164,7 +162,7 @@ enum Step {
     /// Decide which leads are worth following.
     Screen {
         company: String,
-        #[arg(long, default_value_t = 500)]
+        #[arg(long, default_value_t = 500, value_parser = clap::value_parser!(i64).range(0..))]
         limit: i64,
         #[arg(long, default_value_t = SCREEN_BATCH)]
         batch: usize,
@@ -197,6 +195,9 @@ enum Step {
         list: bool,
         #[arg(long, default_value_t = EXTRACT_DOCUMENTS)]
         limit: usize,
+        /// Only these documents, if `pick` takes them.
+        #[arg(long = "document")]
+        documents: Vec<i64>,
     },
     /// Answer the open questions through the database tools; writes a markdown report.
     Analyze {
@@ -207,8 +208,30 @@ enum Step {
         #[arg(long, default_value = ANALYSIS_REPORT)]
         out: std::path::PathBuf,
     },
+    /// Bring the answers up to date as `run` does: review those behind on new facts, and write
+    /// again those the review finds outdated or that cite a replaced figure or retired claim.
+    Answer {
+        company: String,
+        /// Only list the questions due and why, without a model call.
+        #[arg(long)]
+        list: bool,
+    },
+    /// Decide what kind of source each site is: rules first, then a model.
+    Tiers {
+        company: String,
+        /// Judge every site anew.
+        #[arg(long)]
+        again: bool,
+    },
     /// Pick the figure that opens the primer, from the claims read so far.
     Headline {
+        company: String,
+        /// Print the model request without sending it.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Write the sentences that open the primer, from the filings and what was found since.
+    Overview {
         company: String,
         /// Print the model request without sending it.
         #[arg(long)]
@@ -224,6 +247,9 @@ enum Step {
     },
     /// Join claims that assert the same fact, and name who each rests on.
     Facts { company: String },
+    /// Demote sites that keep refusing us, follow sources whose documents help answer the
+    /// questions and quiet those that stopped, and poll the feeds of those followed.
+    Sources { company: String },
     /// Split the open questions that were not split yet into the questions they ask.
     Split {
         company: String,
@@ -303,11 +329,27 @@ enum Debug {
     Search {
         entry_point: String,
         phrase: String,
-        #[arg(long, default_value_t = 7)]
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(i64).range(0..=36500))]
         days: i64,
         #[arg(long, default_value_t = 20)]
         limit: usize,
     },
+}
+
+fn contact_http() -> Result<Http> {
+    let agent = std::env::var("DRAGONFLY_USER_AGENT")
+        .context("set DRAGONFLY_USER_AGENT to \"<name> <contact email>\" for SEC and Wikimedia")?;
+    Ok(Http::contact(&agent)?)
+}
+
+fn open_http() -> Result<Http> {
+    let agent =
+        std::env::var("DRAGONFLY_WEB_USER_AGENT").unwrap_or_else(|_| DEFAULT_WEB_USER_AGENT.into());
+    Ok(Http::new(&agent)?)
+}
+
+fn entry_points() -> Result<EntryPoints> {
+    Ok(EntryPoints::new(contact_http()?, open_http()?))
 }
 
 #[tokio::main]
@@ -318,24 +360,10 @@ async fn main() -> Result<()> {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
-    let cli = Cli::parse();
-    let user_agent = std::env::var("DRAGONFLY_USER_AGENT").map_err(|_| {
-        anyhow::anyhow!(
-            "set DRAGONFLY_USER_AGENT to \"<name> <contact email>\"; SEC rejects requests without a contact"
-        )
-    })?;
-    let http = Http::new(&user_agent)?;
-    let web_agent =
-        std::env::var("DRAGONFLY_WEB_USER_AGENT").unwrap_or_else(|_| DEFAULT_WEB_USER_AGENT.into());
-    let open = Http::new(&web_agent)?;
-    let google = GoogleResolver::new(open.clone());
-    let web = Web::new(open, http.clone());
-    let entry = EntryPoints::new(http);
-
-    match cli.command {
+    match Cli::parse().command {
         Command::Add { name, questions } => {
             let store = open_store().await?;
-            add(&store, &entry, &name, &questions).await?;
+            add(&store, &entry_points()?, &name, &questions).await?;
         }
         Command::List => {
             let store = open_store().await?;
@@ -358,34 +386,11 @@ async fn main() -> Result<()> {
             store.add_question(c.id, &question, "user").await?;
             follow_questions(&store, &c).await;
         }
-        Command::Run {
-            company,
-            screen_limit,
-            fetch_stories,
-            extract_documents,
-            link_claims,
-        } => {
-            let store = open_store().await?;
-            run(
-                &store,
-                &entry,
-                &web,
-                &google,
-                company.as_deref(),
-                &Limits {
-                    screen_limit,
-                    fetch_stories,
-                    extract_documents,
-                    link_claims,
-                },
-            )
-            .await?;
+        Command::Run { company, limits } => {
+            run(&open_store().await?, company.as_deref(), limits).await?
         }
         Command::Serve { listen, web } => api::serve(open_store().await?, listen, &web).await?,
-        Command::Step(step) => {
-            let store = open_store().await?;
-            run_step(&store, &entry, &web, &google, step).await?;
-        }
+        Command::Step(step) => run_step(&open_store().await?, step).await?,
         Command::Tool {
             company,
             name,
@@ -439,6 +444,20 @@ async fn main() -> Result<()> {
             };
             write_out(&out, &facts::sample(&store, &c, &opts).await?)?;
         }
+        Command::Eval(Eval::Export { company, dir }) => {
+            let store = open_store().await?;
+            let c = company_arg(&store, &company).await?;
+            eval::export(&store, &c, &dir).await?;
+        }
+        Command::Eval(Eval::Score {
+            company,
+            dir,
+            holdout,
+        }) => {
+            let store = open_store().await?;
+            let c = company_arg(&store, &company).await?;
+            eval::score(&store, &c, &dir, holdout).await?;
+        }
         Command::Debug(Debug::ExtractReport { runs, out }) => {
             let store = open_store().await?;
             write_report(&store, &runs, &out).await?;
@@ -449,7 +468,7 @@ async fn main() -> Result<()> {
             debug_passages(&store, &c, document).await?;
         }
         Command::Debug(Debug::Resolve { name }) => {
-            print(&entry.resolve(&name).await?)?;
+            print(&entry_points()?.resolve(&name).await?)?;
         }
         Command::Debug(Debug::Search {
             entry_point,
@@ -457,6 +476,7 @@ async fn main() -> Result<()> {
             days,
             limit,
         }) => {
+            let entry = entry_points()?;
             let query = Query {
                 phrase,
                 since: Some(Utc::now() - Duration::days(days)),
@@ -464,7 +484,7 @@ async fn main() -> Result<()> {
             };
             if entry_point == "all" {
                 for outcome in entry.search_all(&query).await {
-                    let name = outcome.search.entry_point().as_str();
+                    let name = outcome.search.as_str();
                     match outcome.result {
                         Ok(leads) => {
                             eprintln!("{name}: {} leads", leads.len());
@@ -474,7 +494,7 @@ async fn main() -> Result<()> {
                     }
                 }
             } else {
-                let search = Search::from_name(&entry_point)
+                let search = EntryPoint::parse(&entry_point)
                     .ok_or_else(|| anyhow::anyhow!("unknown entry point {entry_point:?}"))?;
                 let outcome = entry.run(search, &query).await;
                 let leads = outcome.result?;
@@ -507,10 +527,10 @@ async fn add(store: &Store, entry: &EntryPoints, name: &str, questions: &[String
         store.add_question(id, q, "user").await?;
     }
     if c.cik.is_some() {
-        let model = select_model();
+        let profile_model = model("SELECT");
         let (filed, profiled) = tokio::join!(
             sec::refresh(store, &entry.edgar, id),
-            profile::profile(store, entry, &model, id, false),
+            profile::profile(store, entry, &profile_model, id, false),
         );
         report_sec(&filed?);
         step_result("profile", &c, profiled);
@@ -518,7 +538,7 @@ async fn add(store: &Store, entry: &EntryPoints, name: &str, questions: &[String
         step_result(
             "people",
             &c,
-            people::resolve(store, &resolve_model(), id, false).await,
+            people::resolve(store, &model("RESOLVE"), id, false).await,
         );
     }
     default_plan(store, &c).await?;
@@ -536,7 +556,7 @@ async fn add(store: &Store, entry: &EntryPoints, name: &str, questions: &[String
 
 /// What depends on the open questions: the searches, and what claims are collected for.
 async fn follow_questions(store: &Store, c: &CompanyRow) {
-    let (select_model, split_model) = (select_model(), split_model());
+    let (select_model, split_model) = (model("SELECT"), model("SPLIT"));
     let (selected, split) = tokio::join!(
         select::select(store, &select_model, c.id, false),
         subquestions::split(store, &split_model, c, false),
@@ -545,41 +565,73 @@ async fn follow_questions(store: &Store, c: &CompanyRow) {
     step_result("split", c, split);
 }
 
-/// From search to answers. A failing step is reported and the rest still run.
-#[derive(Clone, Copy)]
+#[derive(clap::Args)]
 struct Limits {
+    /// Most leads to screen per company in this run.
+    #[arg(long, default_value_t = 2000, value_parser = clap::value_parser!(i64).range(0..))]
     screen_limit: i64,
+    /// Most stories to fetch per company in this run.
+    #[arg(long, default_value_t = FETCH_STORIES)]
     fetch_stories: usize,
+    /// Most documents to read into claims per company in this run.
+    #[arg(long, default_value_t = EXTRACT_DOCUMENTS)]
     extract_documents: usize,
+    /// Claims checked against the subquestions, at most.
+    #[arg(long, default_value_t = LINK_CLAIMS)]
     link_claims: usize,
 }
 
-async fn run(
-    store: &Store,
-    entry: &EntryPoints,
-    web: &Web,
-    google: &GoogleResolver,
-    company: Option<&str>,
-    limits: &Limits,
-) -> Result<()> {
+/// From search to answers. A failing step is reported and the rest still run; the operator is
+/// pinged with the outcome, and each run is a `job_run`.
+async fn run(store: &Store, company: Option<&str>, limits: Limits) -> Result<()> {
+    let ping = alert::Ping::from_env();
+    ping.start().await;
+    let result = run_logged(store, company, limits).await;
+    ping.finish(&result).await;
+    result
+}
+
+async fn run_logged(store: &Store, company: Option<&str>, limits: Limits) -> Result<()> {
+    let _lock = store
+        .try_lock("run")
+        .await?
+        .context("another run is active")?;
+    let job = store.start_job().await?;
+    let result = run_steps(store, company, limits).await;
+    let (failed, error) = match &result {
+        Ok(failed) => (failed.clone(), None),
+        Err(e) => (Vec::new(), Some(format!("{e:#}"))),
+    };
+    store.finish_job(job, &failed, error.as_deref()).await?;
+    result?;
+    if !failed.is_empty() {
+        bail!("failed: {}", failed.join(", "));
+    }
+    Ok(())
+}
+
+/// The failed steps, as "<company> <step>".
+async fn run_steps(store: &Store, company: Option<&str>, limits: Limits) -> Result<Vec<String>> {
+    let contact = contact_http()?;
+    let open = open_http()?;
+    let entry = EntryPoints::new(contact.clone(), open.clone());
+    let google = GoogleResolver::new(open.clone());
+    let web = Web::new(open, contact);
     let Limits {
         screen_limit,
         fetch_stories,
         extract_documents,
         link_claims,
-    } = *limits;
+    } = limits;
     let companies = match company {
         Some(name) => vec![company_arg(store, name).await?],
         None => store.companies().await?,
     };
     let mut failed = Vec::new();
 
-    match ingest_step(store, entry, company.map(|_| companies[0].id)).await {
-        Ok(()) => {}
-        Err(e) => {
-            eprintln!("ingest: {e:#}");
-            failed.push("ingest".to_string());
-        }
+    if let Err(e) = ingest_step(store, &entry, company.map(|_| companies[0].id)).await {
+        eprintln!("ingest: {e:#}");
+        failed.push("ingest".to_string());
     }
     for c in &companies {
         let mut note = |step: &str, result: Result<()>| {
@@ -597,58 +649,61 @@ async fn run(
         note("group", group_step(store, c).await);
         note(
             "resolve",
-            resolve_step(store, google, c, RESOLVE_STORIES).await,
+            resolve_step(store, &google, c, RESOLVE_STORIES).await,
         );
-        note("fetch", fetch_step(store, web, c, fetch_stories).await);
+        note("fetch", fetch_step(store, &web, c, fetch_stories).await);
         note(
             "extract",
-            extract_step(store, c, extract::Pick::Unread, extract_documents).await,
+            extract_step(store, c, extract::Pick::Unread, extract_documents, &[]).await,
         );
-        note("facts", facts::group(store, &facts_model(), c).await);
+        note("facts", facts::group(store, &model("FACTS"), c).await);
+        note(
+            "tiers",
+            tiers::classify(store, &model("TIERS"), c, false).await,
+        );
         note(
             "figures",
-            figures::compare(store, &figures_model(), c).await,
+            figures::compare(store, &model("FIGURES"), c).await,
         );
         note(
             "questions",
-            questions::propose(store, &questions_model(), c.id, false).await,
+            questions::propose(store, &model("QUESTIONS"), c.id, false).await,
         );
         note(
             "split",
-            subquestions::split(store, &split_model(), c, false).await,
+            subquestions::split(store, &model("SPLIT"), c, false).await,
         );
         note(
             "link",
-            subquestions::link(store, &link_model(), c, link_claims).await,
+            subquestions::link(store, &model("LINK"), c, link_claims).await,
         );
+        note("sources", sources_step(store, &entry, c).await);
         note("analyze", answer_step(store, c).await);
-        note("headline", headline_step(store, c).await);
+        note(
+            "headline",
+            headline::pick(store, &model("HEADLINE"), c, headline::Mode::Refresh).await,
+        );
+        note(
+            "overview",
+            overview::write(store, &model("OVERVIEW"), c, overview::Mode::Refresh).await,
+        );
     }
-    if !failed.is_empty() {
-        bail!("failed: {}", failed.join(", "));
-    }
-    Ok(())
+    Ok(failed)
 }
 
-async fn run_step(
-    store: &Store,
-    entry: &EntryPoints,
-    web: &Web,
-    google: &GoogleResolver,
-    step: Step,
-) -> Result<()> {
+async fn run_step(store: &Store, step: Step) -> Result<()> {
     match step {
         Step::Sec { company } => {
             let c = company_arg(store, &company).await?;
-            report_sec(&sec::refresh(store, &entry.edgar, c.id).await?);
+            report_sec(&sec::refresh(store, &entry_points()?.edgar, c.id).await?);
         }
         Step::People { company, dry_run } => {
             let c = company_arg(store, &company).await?;
-            people::resolve(store, &resolve_model(), c.id, dry_run).await?;
+            people::resolve(store, &model("RESOLVE"), c.id, dry_run).await?;
         }
         Step::Profile { company, dry_run } => {
             let c = company_arg(store, &company).await?;
-            profile::profile(store, entry, &select_model(), c.id, dry_run).await?;
+            profile::profile(store, &entry_points()?, &model("SELECT"), c.id, dry_run).await?;
         }
         Step::Plan { company } => {
             let c = company_arg(store, &company).await?;
@@ -656,14 +711,14 @@ async fn run_step(
         }
         Step::Select { company, dry_run } => {
             let c = company_arg(store, &company).await?;
-            select::select(store, &select_model(), c.id, dry_run).await?;
+            select::select(store, &model("SELECT"), c.id, dry_run).await?;
         }
         Step::Ingest { company } => {
             let id = match company {
                 Some(name) => Some(company_arg(store, &name).await?.id),
                 None => None,
             };
-            ingest_step(store, entry, id).await?;
+            ingest_step(store, &entry_points()?, id).await?;
         }
         Step::Screen {
             company,
@@ -689,21 +744,22 @@ async fn run_step(
         }
         Step::Resolve { company, stories } => {
             let c = company_arg(store, &company).await?;
-            resolve_step(store, google, &c, stories).await?;
+            resolve_step(store, &GoogleResolver::new(open_http()?), &c, stories).await?;
         }
         Step::Fetch { company, stories } => {
             let c = company_arg(store, &company).await?;
-            fetch_step(store, web, &c, stories).await?;
+            fetch_step(store, &Web::new(open_http()?, contact_http()?), &c, stories).await?;
         }
         Step::Extract {
             company,
             pick,
             list,
             limit,
+            documents,
         } => {
             let c = company_arg(store, &company).await?;
             if list {
-                for p in extract::choose(extract::prepare(store, c.id).await?, pick, limit) {
+                for p in extract::choose(prepare_only(store, &c, pick, &documents).await?, limit) {
                     println!(
                         "{:>5} {:>7} chars  {}",
                         p.doc.id,
@@ -713,7 +769,7 @@ async fn run_step(
                 }
                 return Ok(());
             }
-            extract_step(store, &c, pick, limit).await?;
+            extract_step(store, &c, pick, limit, &documents).await?;
         }
         Step::Analyze {
             company,
@@ -723,29 +779,77 @@ async fn run_step(
             let c = company_arg(store, &company).await?;
             analyze_step(store, &c, &questions, &out).await?;
         }
+        Step::Answer { company, list } => {
+            let c = company_arg(store, &company).await?;
+            if list {
+                for d in store
+                    .due_answers(c.id, domain::verdict::RULE_VERSION)
+                    .await?
+                {
+                    let facts = match d.analysis {
+                        Some(a) if d.reason == "new_facts" => {
+                            let mut f: Vec<i64> = store
+                                .unconsidered(a)
+                                .await?
+                                .into_iter()
+                                .map(|p| p.0)
+                                .collect();
+                            f.dedup();
+                            format!(", {} new facts", f.len())
+                        }
+                        _ => String::new(),
+                    };
+                    println!("Q{:<4} {}{facts}", d.question, d.reason);
+                }
+                return Ok(());
+            }
+            answer_step(store, &c).await?;
+        }
+        Step::Tiers { company, again } => {
+            let c = company_arg(store, &company).await?;
+            tiers::classify(store, &model("TIERS"), &c, again).await?;
+        }
         Step::Headline { company, dry_run } => {
             let c = company_arg(store, &company).await?;
-            headline::pick(store, &headline_model(), &c, dry_run).await?;
+            let mode = if dry_run {
+                headline::Mode::Preview
+            } else {
+                headline::Mode::Force
+            };
+            headline::pick(store, &model("HEADLINE"), &c, mode).await?;
+        }
+        Step::Overview { company, dry_run } => {
+            let c = company_arg(store, &company).await?;
+            let mode = if dry_run {
+                overview::Mode::Preview
+            } else {
+                overview::Mode::Force
+            };
+            overview::write(store, &model("OVERVIEW"), &c, mode).await?;
         }
         Step::Link { company, limit } => {
             let c = company_arg(store, &company).await?;
-            subquestions::link(store, &link_model(), &c, limit).await?;
+            subquestions::link(store, &model("LINK"), &c, limit).await?;
+        }
+        Step::Sources { company } => {
+            let c = company_arg(store, &company).await?;
+            sources_step(store, &entry_points()?, &c).await?;
         }
         Step::Figures { company } => {
             let c = company_arg(store, &company).await?;
-            figures::compare(store, &figures_model(), &c).await?;
+            figures::compare(store, &model("FIGURES"), &c).await?;
         }
         Step::Facts { company } => {
             let c = company_arg(store, &company).await?;
-            facts::group(store, &facts_model(), &c).await?;
+            facts::group(store, &model("FACTS"), &c).await?;
         }
         Step::Split { company, again } => {
             let c = company_arg(store, &company).await?;
-            subquestions::split(store, &split_model(), &c, again).await?;
+            subquestions::split(store, &model("SPLIT"), &c, again).await?;
         }
         Step::Questions { company, dry_run } => {
             let c = company_arg(store, &company).await?;
-            questions::propose(store, &questions_model(), c.id, dry_run).await?;
+            questions::propose(store, &model("QUESTIONS"), c.id, dry_run).await?;
         }
     }
     Ok(())
@@ -774,8 +878,7 @@ async fn ingest_step(store: &Store, entry: &EntryPoints, company: Option<Company
 }
 
 async fn screen_step(store: &Store, c: &CompanyRow, opts: &screen::Options) -> Result<()> {
-    let model =
-        std::env::var("DRAGONFLY_MODEL_SCREEN").unwrap_or_else(|_| DEFAULT_SCREEN_MODEL.into());
+    let model = model("SCREEN");
     let s = screen::screen(store, &model, c.id, opts).await?;
     eprintln!(
         "{}: screen rules follow {} skip {}; model follow {} skip {}; unlabeled {}; failed batches {}; {} input / {} output tokens",
@@ -843,23 +946,12 @@ async fn resolve_step(
 }
 
 async fn debug_passages(store: &Store, c: &CompanyRow, document: Option<i64>) -> Result<()> {
-    use domain::passages::{Doc, Method, select};
+    use domain::passages::Method;
     use std::collections::BTreeMap;
 
-    let names = store.passage_names(c.id).await?;
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut stats: BTreeMap<(String, Method), (usize, usize, usize)> = BTreeMap::new();
-    for d in store.lead_documents(c.id).await? {
-        let doc = match d.kind.as_str() {
-            "post" => Doc::Post,
-            "filing" | "annual_report" | "proxy_statement" => Doc::Filing {
-                form: d.filing_form.as_deref().unwrap_or_default(),
-                own: d.own,
-                filer: d.filer.as_deref(),
-            },
-            _ => Doc::Article,
-        };
-        let s = select(doc, &d.text, &names);
+    for p in extract::prepare(store, c.id, None).await? {
+        let (d, s) = (p.doc, p.selection);
         if document == Some(d.id) {
             println!(
                 "{} ({}, {}):\n{}",
@@ -870,11 +962,9 @@ async fn debug_passages(store: &Store, c: &CompanyRow, document: Option<i64>) ->
             );
             return Ok(());
         }
-        let label = match doc {
-            Doc::Filing { form, own, .. } => {
-                format!("filing {form}{}", if own { " (own)" } else { "" })
-            }
-            _ => d.kind.clone(),
+        let label = match d.filing_form {
+            Some(form) => format!("filing {form}{}", if d.own { " (own)" } else { "" }),
+            None => d.kind,
         };
         let e = stats.entry((label, s.method)).or_default();
         e.0 += 1;
@@ -903,17 +993,18 @@ async fn extract_step(
     c: &CompanyRow,
     pick: extract::Pick,
     limit: usize,
+    only: &[i64],
 ) -> Result<()> {
     let _lock = store
         .try_lock("extract")
         .await?
         .context("another extract is running")?;
-    let docs = extract::choose(extract::prepare(store, c.id).await?, pick, limit);
+    let docs = extract::choose(prepare_only(store, c, pick, only).await?, limit);
     if docs.is_empty() {
         eprintln!("{}: extract: nothing new to read", c.name);
         return Ok(());
     }
-    let model = extract_model();
+    let model = model("EXTRACT");
     let client = agents::openai::OpenAi::from_env()?;
     let run = store
         .create_extraction_run(c.id, &model, Purpose::Main, None)
@@ -924,6 +1015,20 @@ async fn extract_step(
         bail!("stopped: {stop}");
     }
     Ok(())
+}
+
+/// The documents `pick` takes, only those in `only` if it is not empty.
+async fn prepare_only(
+    store: &Store,
+    c: &CompanyRow,
+    pick: extract::Pick,
+    only: &[i64],
+) -> Result<Vec<extract::Prepared>> {
+    let mut docs = extract::prepare(store, c.id, Some(pick)).await?;
+    if !only.is_empty() {
+        docs.retain(|p| only.contains(&p.doc.id));
+    }
+    Ok(docs)
 }
 
 fn report_extract(company: &str, model: &str, s: &extract::Summary) {
@@ -963,7 +1068,7 @@ async fn compare_extract(
     out: &std::path::Path,
     list: bool,
 ) -> Result<()> {
-    let docs = extract::most_relevant(extract::prepare(store, c.id).await?, documents);
+    let docs = extract::most_relevant(extract::prepare(store, c.id, None).await?, documents);
     eprintln!(
         "{}: reading {} documents with {}",
         c.name,
@@ -972,14 +1077,14 @@ async fn compare_extract(
     );
     for p in &docs {
         eprintln!(
-            "  {:>5} {:<8} {:>3.0}% {:<8} {:<28} {}",
+            "  {:>5} {:<8} rank {:>3} {:<8} {:<28} {}",
             p.doc.id,
             match p.rank {
                 Some((domain::relevance::Lane::Question(q), _)) => format!("Q{q}"),
                 Some((domain::relevance::Lane::General, _)) => "general".into(),
                 None => "-".into(),
             },
-            p.rank.map_or(0.0, |r| r.1),
+            p.rank.map_or(0, |r| r.1),
             p.doc.kind,
             p.doc.site.as_deref().unwrap_or(""),
             p.doc
@@ -1022,16 +1127,11 @@ async fn compare_extract(
 
 async fn write_report(store: &Store, runs: &[i64], out: &std::path::Path) -> Result<()> {
     let html = report::compare(store, runs).await?;
-    if let Some(dir) = out.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(out, html)?;
-    eprintln!("wrote {} (runs {runs:?})", out.display());
-    Ok(())
+    write_out(out, &html)
 }
 
 async fn fetch_step(store: &Store, web: &Web, c: &CompanyRow, stories: usize) -> Result<()> {
-    let s = fetch::fetch(store, web, c.id, &fetch::Options { stories }).await?;
+    let s = fetch::fetch(store, web, c.id, stories).await?;
     let outcomes: Vec<String> = s
         .outcomes
         .iter()
@@ -1045,9 +1145,11 @@ async fn fetch_step(store: &Store, web: &Web, c: &CompanyRow, stories: usize) ->
         outcomes.join(", "),
         s.need_resolving,
     );
-    let completed = fetch::complete_filings(store, web, c.id).await?;
-    if completed > 0 {
-        eprintln!("{}: fetch completed {completed} cut-off filings", c.name);
+    if s.completed > 0 {
+        eprintln!(
+            "{}: fetch completed {} cut-off filings",
+            c.name, s.completed
+        );
     }
     for n in store.fetch_counts(c.id).await? {
         eprintln!(
@@ -1095,30 +1197,28 @@ async fn open_store() -> Result<Store> {
     Ok(store)
 }
 
-fn extract_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_EXTRACT").unwrap_or_else(|_| DEFAULT_EXTRACT_MODEL.into())
-}
-
 /// Answers the questions whose evidence changed since their last answer.
 async fn answer_step(store: &Store, c: &CompanyRow) -> Result<()> {
     let due = store
-        .questions_to_answer(c.id, domain::verdict::RULE_VERSION)
+        .due_answers(c.id, domain::verdict::RULE_VERSION)
         .await?;
     if due.is_empty() {
         eprintln!("{}: analyze: every answer is up to date", c.name);
         return Ok(());
     }
-    analyze_step(store, c, &due, std::path::Path::new(ANALYSIS_REPORT)).await
-}
-
-async fn headline_step(store: &Store, c: &CompanyRow) -> Result<()> {
-    if store
-        .claims_since_decision(c.id, agents::pick_headline::TASK)
-        .await?
-    {
-        headline::pick(store, &headline_model(), c, false).await?;
-    }
-    Ok(())
+    let client = agents::openai::OpenAi::from_env()?;
+    let subquestions = evidence::subquestions(store, c.id).await?;
+    let (jobs, failed) =
+        answers::plan(store, &client, &model("REVIEW"), c, &due, &subquestions).await;
+    let written = if jobs.is_empty() {
+        eprintln!("{}: analyze: the answers still hold", c.name);
+        Ok(())
+    } else {
+        let out = format!("reports/analysis-{}.md", c.id);
+        analyze_questions(store, c, jobs, std::path::Path::new(&out)).await
+    };
+    anyhow::ensure!(failed == 0, "{failed} reviews failed");
+    written
 }
 
 async fn analyze_step(
@@ -1127,40 +1227,68 @@ async fn analyze_step(
     only: &[i64],
     out: &std::path::Path,
 ) -> Result<()> {
+    let subquestions = evidence::subquestions(store, c.id).await?;
+    let jobs = store
+        .question_rows(c.id)
+        .await?
+        .into_iter()
+        .filter(|q| {
+            let mut of = subquestions.iter().filter(|s| s.question == q.id);
+            if only.is_empty() {
+                of.any(|s| s.evidence.claims > 0)
+            } else {
+                only.contains(&q.id) && of.next().is_some()
+            }
+        })
+        .map(|q| {
+            let why = analyst::Why {
+                reason: "manual".into(),
+                ..Default::default()
+            };
+            (q.id, why)
+        })
+        .collect();
+    analyze_questions(store, c, jobs, out).await
+}
+
+async fn analyze_questions(
+    store: &Store,
+    c: &CompanyRow,
+    jobs: Vec<(i64, analyst::Why)>,
+    out: &std::path::Path,
+) -> Result<()> {
     use futures::StreamExt;
-    let model = analyst_model();
+    let model = model("ANALYST");
     let client = agents::openai::OpenAi::from_env()?;
-    let open = store.question_rows(c.id).await?;
+    let texts: std::collections::HashMap<i64, String> = store
+        .question_rows(c.id)
+        .await?
+        .into_iter()
+        .map(|q| (q.id, q.text))
+        .collect();
     let subquestions = evidence::subquestions(store, c.id).await?;
     let of = |q: i64| -> Vec<&evidence::Subquestion> {
         subquestions.iter().filter(|s| s.question == q).collect()
     };
-    let questions: Vec<(i64, String)> = open
+    let jobs: Vec<(i64, String, analyst::Why)> = jobs
         .into_iter()
-        .filter(|q| {
-            if only.is_empty() {
-                of(q.id).iter().any(|s| s.evidence.claims > 0)
-            } else {
-                only.contains(&q.id) && !of(q.id).is_empty()
-            }
-        })
-        .map(|q| (q.id, q.text))
+        .filter_map(|(id, why)| texts.get(&id).map(|t| (id, t.clone(), why)))
         .collect();
-    if questions.is_empty() {
+    if jobs.is_empty() {
         bail!("no open question to analyze; run `dragonfly step link` first");
     }
     eprintln!(
         "{}: analyzing {} questions with {model}",
         c.name,
-        questions.len()
+        jobs.len()
     );
     let (client, model) = (&client, model.as_str());
     let results: Vec<Result<(String, analyst::Outcome)>> =
-        futures::stream::iter(questions.iter().map(|(id, text)| {
+        futures::stream::iter(jobs.iter().map(|(id, text, why)| {
             let subquestions = of(*id);
             async move {
-                let o =
-                    analyst::analyze(store, client, model, c, (*id, text), &subquestions).await?;
+                let o = analyst::analyze(store, client, model, c, (*id, text), &subquestions, why)
+                    .await?;
                 Ok((text.clone(), o))
             }
         }))
@@ -1194,7 +1322,10 @@ async fn analyze_step(
         .map_or(String::new(), |c| format!(", about ${c:.2}"));
     eprintln!("  {input} input / {output} output tokens{cost}");
     let md = analyst::report(store, c, &subquestions, &outcomes).await?;
-    write_out(out, &md)
+    write_out(out, &md)?;
+    let failed = outcomes.iter().filter(|(_, o)| o.verdict.is_none()).count();
+    anyhow::ensure!(failed == 0, "analysis failed for {failed} questions");
+    Ok(())
 }
 
 fn write_out(out: &std::path::Path, text: &str) -> Result<()> {
@@ -1206,40 +1337,13 @@ fn write_out(out: &std::path::Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn link_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_LINK").unwrap_or_else(|_| DEFAULT_LINK_MODEL.into())
-}
-
-fn facts_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_FACTS").unwrap_or_else(|_| DEFAULT_FACTS_MODEL.into())
-}
-
-fn figures_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_FIGURES").unwrap_or_else(|_| DEFAULT_FIGURES_MODEL.into())
-}
-
-fn analyst_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_ANALYST").unwrap_or_else(|_| DEFAULT_ANALYST_MODEL.into())
-}
-
-fn questions_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_QUESTIONS").unwrap_or_else(|_| DEFAULT_QUESTIONS_MODEL.into())
-}
-
-fn split_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_SPLIT").unwrap_or_else(|_| DEFAULT_SPLIT_MODEL.into())
-}
-
-fn headline_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_HEADLINE").unwrap_or_else(|_| DEFAULT_HEADLINE_MODEL.into())
-}
-
-fn select_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_SELECT").unwrap_or_else(|_| DEFAULT_SELECT_MODEL.into())
-}
-
-fn resolve_model() -> String {
-    std::env::var("DRAGONFLY_MODEL_RESOLVE").unwrap_or_else(|_| DEFAULT_RESOLVE_MODEL.into())
+fn model(step: &str) -> String {
+    let default = match step {
+        "RESOLVE" | "SCREEN" | "EXTRACT" => "gpt-6-luna",
+        "SPLIT" => "gpt-6.3-astra",
+        _ => "gpt-6.1-terra",
+    };
+    std::env::var(format!("DRAGONFLY_MODEL_{step}")).unwrap_or_else(|_| default.into())
 }
 
 /// When each setup step last finished and which model decided, so a skipped step or a
@@ -1291,4 +1395,25 @@ fn report_sec(s: &sec::Summary) {
     for e in &s.errors {
         eprintln!("  {e}");
     }
+}
+
+async fn sources_step(store: &Store, entry: &EntryPoints, c: &CompanyRow) -> Result<()> {
+    let s = follow::update(store, &entry.feeds, c.id).await?;
+    let list = |what: &str, sites: &[String]| {
+        if !sites.is_empty() {
+            eprintln!("{}: sources {what}: {}", c.name, sites.join(", "));
+        }
+    };
+    list("demoted", &s.demoted);
+    list("restored", &s.restored);
+    list("followed", &s.followed);
+    list("quiet", &s.quiet);
+    list("feeds found", &s.feeds_found);
+    if s.polling_started + s.polling_stopped > 0 {
+        eprintln!(
+            "{}: sources: polling {} new feeds, stopped {}",
+            c.name, s.polling_started, s.polling_stopped
+        );
+    }
+    Ok(())
 }

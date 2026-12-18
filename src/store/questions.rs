@@ -29,7 +29,7 @@ impl Store {
             r#"select id as "id!", statement as "statement!", claim_type as "claim_type!",
                       topics as "topics!", site as "site!", published
                from (select c.id, c.statement, c.claim_type, e.general_relevance,
-                            coalesce(s.site, 'document ' || d.id) as site,
+                            coalesce(s.site, substring(d.url from '://(?:www\.)?([^/:]+)'), d.url) as site,
                             d.published_at::date as published,
                             coalesce((select array_agg(t.name order by t.name) from claim_topic ct
                                       join topic t on t.id = ct.topic_id where ct.claim_id = c.id),

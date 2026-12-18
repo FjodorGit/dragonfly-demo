@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::subquestions::{Claim, SPLIT_VERSION, Subquestion, check_links, check_split};
 use futures::StreamExt;
 use serde_json::json;
@@ -13,7 +12,7 @@ use crate::agents::openai::OpenAi;
 use crate::agents::{link_claims, split_questions};
 use crate::report::cost;
 use crate::store::Store;
-use crate::store::model::{CompanyRow, DecisionLog, ModelCallLog};
+use crate::store::model::{CompanyRow, DecisionLog};
 
 const BATCH: usize = 15;
 /// Batches in flight at once.
@@ -32,20 +31,8 @@ pub async fn split(store: &Store, model: &str, company: &CompanyRow, again: bool
         return Ok(());
     }
     let client = OpenAi::from_env()?;
-    let started_at = Utc::now();
     let call = split_questions::run(&client, model, &company.name, &questions).await;
-    let call_id = store
-        .log_model_call(&ModelCallLog {
-            task: split_questions::TASK,
-            model: &call.model,
-            request: &call.request,
-            response: call.response.as_ref(),
-            error: call.result.as_ref().err().map(|e| e.to_string()),
-            input_tokens: call.usage.input_tokens,
-            output_tokens: call.usage.output_tokens,
-            started_at,
-        })
-        .await?;
+    let call_id = store.log_model_call(split_questions::TASK, &call).await?;
     let raw = call.result.context("splitting the questions failed")?;
     let splits = check_split(&raw, &questions);
     store.save_split(call_id, &splits).await?;
@@ -120,28 +107,16 @@ pub async fn link(store: &Store, model: &str, company: &CompanyRow, limit: usize
                 questions: offered,
                 claims: batch,
             };
-            let started_at = Utc::now();
             let call = link_claims::run(client, model, &input).await;
-            (offered, *batch, started_at, call)
+            (offered, *batch, call)
         }
     }))
     .buffer_unordered(CONCURRENCY);
     let (mut checked, mut helping, mut failed, mut input, mut output) = (0, 0, 0, 0u64, 0u64);
-    while let Some((offered, batch, started_at, call)) = calls.next().await {
+    while let Some((offered, batch, call)) = calls.next().await {
         input += u64::from(call.usage.input_tokens);
         output += u64::from(call.usage.output_tokens);
-        let call_id = store
-            .log_model_call(&ModelCallLog {
-                task: link_claims::TASK,
-                model: &call.model,
-                request: &call.request,
-                response: call.response.as_ref(),
-                error: call.result.as_ref().err().map(|e| e.to_string()),
-                input_tokens: call.usage.input_tokens,
-                output_tokens: call.usage.output_tokens,
-                started_at,
-            })
-            .await?;
+        let call_id = store.log_model_call(link_claims::TASK, &call).await?;
         let raw = match call.result {
             Ok(raw) => raw,
             Err(e) if e.stops_run() => return Err(e.into()),

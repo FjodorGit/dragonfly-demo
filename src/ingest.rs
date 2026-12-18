@@ -8,7 +8,7 @@ use domain::canonical::canonical;
 use domain::lead::{EntryPoint, Query};
 use futures::future::join_all;
 
-use crate::sources::entry::{EntryPoints, Search};
+use crate::sources::entry::EntryPoints;
 use crate::store::{CompanyId, FinishedRun, KeyedLead, RunCounts, Store, StoredQuery};
 
 /// Indexes publish late, so each run looks back a little past the cursor; duplicates are cheap.
@@ -52,17 +52,28 @@ pub async fn ingest(
     for q in store.active_queries(company).await? {
         groups.entry(q.entry_point).or_default().push(q);
     }
+    let mut names: BTreeMap<CompanyId, Vec<String>> = BTreeMap::new();
+    for q in groups.get(&EntryPoint::Feed).into_iter().flatten() {
+        if let std::collections::btree_map::Entry::Vacant(e) = names.entry(q.company) {
+            e.insert(store.feed_names(q.company).await?);
+        }
+    }
+    let names = &names;
 
     // Entry points run concurrently; queries within one run in turn, as their pacer requires.
-    let runs = groups.into_iter().filter_map(|(entry_point, queries)| {
-        let search = Search::from_entry_point(entry_point)?;
-        Some(async move {
-            let mut summary = EntrySummary::default();
-            for q in &queries {
-                run_query(store, entry, search, q, &mut summary).await?;
-            }
-            anyhow::Ok((entry_point, summary))
-        })
+    let runs = groups.into_iter().map(|(entry_point, queries)| async move {
+        let mut summary = EntrySummary::default();
+        for q in &queries {
+            run_query(
+                store,
+                entry,
+                q,
+                names.get(&q.company).map_or(&[], Vec::as_slice),
+                &mut summary,
+            )
+            .await?;
+        }
+        anyhow::Ok((entry_point, summary))
     });
     join_all(runs).await.into_iter().collect()
 }
@@ -71,8 +82,8 @@ pub async fn ingest(
 async fn run_query(
     store: &Store,
     entry: &EntryPoints,
-    search: Search,
     q: &StoredQuery,
+    names: &[String],
     summary: &mut EntrySummary,
 ) -> Result<()> {
     let started_at = Utc::now();
@@ -87,7 +98,7 @@ async fn run_query(
             _ => LIMIT,
         },
     };
-    let outcome = entry.run(search, &query).await;
+    let outcome = entry.run_named(q.entry_point, &query, names).await;
 
     let result = match outcome.result {
         Ok(leads) => Ok(leads
@@ -128,11 +139,12 @@ fn since(cursor: Option<DateTime<Utc>>, now: DateTime<Utc>) -> DateTime<Utc> {
     cursor.map_or(now - FIRST_LOOKBACK, |c| c - OVERLAP)
 }
 
-/// True when an entry point had runs and none of them succeeded: the alert condition.
+/// True when an entry point had runs and none of them succeeded: the alert condition. A feed
+/// that fails is the source's problem, not ours.
 pub fn broken(summary: &Summary) -> Vec<EntryPoint> {
     summary
         .iter()
-        .filter(|(_, s)| s.ok == 0 && s.failed > 0)
+        .filter(|(e, s)| **e != EntryPoint::Feed && s.ok == 0 && s.failed > 0)
         .map(|(e, _)| *e)
         .collect()
 }

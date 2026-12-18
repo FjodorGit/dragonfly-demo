@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::filing_profile::normalize;
 
-pub const RULE_VERSION: &str = "claims/4";
+pub const RULE_VERSION: &str = "claims/5";
 /// Claims kept from one reading: 25, or one per 2,500 characters read for long filings, at most 100.
 pub const MIN_CLAIMS: usize = 25;
 pub const MAX_CLAIMS: usize = 100;
@@ -216,7 +216,7 @@ pub struct Verified {
     pub malformed: usize,
     /// Claims past the reading's cap.
     pub dropped: usize,
-    /// Figures left off a kept claim because their new metric had no usable name.
+    /// Figures left off before checking the claim, e.g. for an unusable metric name.
     pub figures_dropped: usize,
 }
 
@@ -235,11 +235,11 @@ pub fn verify(raw: &RawReading, text: &str, offered: &Offered<'_>) -> Verified {
             out.malformed += 1;
             continue;
         };
-        out.figures_dropped += usize::from(figure_dropped);
         let rejection = check(item, &claim, &haystack, offered).err().or_else(|| {
             (!seen.insert(claim.quote.to_lowercase() + "|" + &claim.statement))
                 .then_some("duplicate")
         });
+        out.figures_dropped += usize::from(figure_dropped);
         out.claims.push(Checked { claim, rejection });
     }
     out
@@ -266,12 +266,12 @@ fn relevance(raw: &RawRelevance, offered: &Offered<'_>) -> Relevance {
 
 /// The claim, and whether its figure was left off.
 fn build(item: &RawClaim, offered: &Offered<'_>) -> Option<(Claim, bool)> {
+    let quote = normalize(&item.quote);
     let figure = item
         .figure
         .as_ref()
-        .map(|f| figure(f, &normalize(&item.quote), offered));
-    let figure_dropped = matches!(figure, Some(None));
-    let figure = figure.flatten();
+        .and_then(|f| figure(f, &quote, offered));
+    let figure_dropped = item.figure.is_some() && figure.is_none();
     let mut topics: Vec<LabelRef> = Vec::new();
     let mut push = |t: LabelRef| {
         if !topics.contains(&t) {
@@ -295,7 +295,7 @@ fn build(item: &RawClaim, offered: &Offered<'_>) -> Option<(Claim, bool)> {
     Some((
         Claim {
             statement: clip(&item.statement, MAX_STATEMENT_CHARS * 2),
-            quote: normalize(&item.quote),
+            quote,
             claim_type: ClaimType::parse(&item.claim_type)?,
             subject_entity,
             subject_name,
@@ -370,7 +370,8 @@ fn check(
     if len > MAX_QUOTE_CHARS {
         return Err("quote too long");
     }
-    if !haystack.contains(&squash(&claim.quote)) {
+    let quote = squash(&claim.quote);
+    if quote.is_empty() || quote.contains("[…]") || !haystack.contains(&quote) {
         return Err("quote not in document");
     }
     match item.subject_id {
@@ -392,9 +393,7 @@ fn check(
         if !states(&claim.quote, f.value) {
             return Err("value not in quote");
         }
-        if !has_scale(&claim.quote, f.scale, f.value)
-            && !table_scale(haystack, &squash(&claim.quote), f.scale)
-        {
+        if !has_scale(&claim.quote, f.scale, f.value) && !table_scale(haystack, &quote, f.scale) {
             return Err("scale not in quote");
         }
     }
@@ -621,7 +620,9 @@ pub fn numbers(text: &str) -> Vec<f64> {
         let token: String = chars[start..i].iter().collect();
         let negative = start > 0 && matches!(chars[start - 1], '-' | '−');
         for v in readings(&token) {
-            out.push(if negative { -v } else { v });
+            if negative {
+                out.push(-v);
+            }
             out.push(v);
         }
     }
@@ -663,6 +664,12 @@ fn readings(token: &str) -> Vec<f64> {
         }
     }
     out
+}
+
+/// Whether the quote writes the scale (`thousand`, `million`…) next to its figures; an unknown
+/// scale counts as written.
+pub fn scale_written(quote: &str, scale: &str, value: f64) -> bool {
+    Scale::parse(scale).is_none_or(|s| has_scale(quote, s, value))
 }
 
 /// Whether the quote writes this scale next to its figures.
@@ -936,7 +943,7 @@ mod tests {
     #[test]
     fn quotes_survive_missing_spaces_invisible_characters_and_table_cells() {
         let text = "the identity provider).Update API Management with the new secret.\n\
-            so \u{200C}easy to exploit\nIreland17%\n";
+            so \u{200C}easy to exploit\n[…]\nIreland17%\n";
         let mut a = raw("the identity provider). Update API Management", None);
         a.subject_id = OTHER_SUBJECT;
         let b = raw("so easy to exploit and", None);
@@ -955,7 +962,7 @@ mod tests {
                     general: 0,
                     general_reason: String::new(),
                 },
-                claims: vec![a, b, c, d],
+                claims: vec![a, b, c, d, raw("easy to exploit […] Ireland17%", None)],
             },
             text,
             &offered(&e, &q, &[], &[]),
@@ -966,7 +973,8 @@ mod tests {
                 None,
                 Some("quote not in document"),
                 None,
-                Some("quote too short")
+                Some("quote too short"),
+                Some("quote not in document")
             ]
         );
         assert_eq!(v.figures_dropped, 1);

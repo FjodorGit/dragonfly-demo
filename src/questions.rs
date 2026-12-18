@@ -4,13 +4,12 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::questions::{MAX_ACTIVE, MIN_CLAIMS, RULE_VERSION, decide};
 use serde_json::json;
 
 use crate::agents::openai::{OpenAi, request_body};
 use crate::agents::propose_questions::{self, ClaimIn, Input, TASK};
-use crate::store::model::{DecisionLog, ModelCallLog};
+use crate::store::model::DecisionLog;
 use crate::store::{CompanyId, Store};
 
 /// Claims offered, and at most this many from one article.
@@ -63,20 +62,8 @@ pub async fn propose(store: &Store, model: &str, company: CompanyId, dry_run: bo
     }
 
     let client = OpenAi::from_env()?;
-    let started_at = Utc::now();
     let call = propose_questions::run(&client, model, &input).await;
-    let call_id = store
-        .log_model_call(&ModelCallLog {
-            task: TASK,
-            model: &call.model,
-            request: &call.request,
-            response: call.response.as_ref(),
-            error: call.result.as_ref().err().map(|e| e.to_string()),
-            input_tokens: call.usage.input_tokens,
-            output_tokens: call.usage.output_tokens,
-            started_at,
-        })
-        .await?;
+    let call_id = store.log_model_call(TASK, &call).await?;
     let raw = call.result?;
 
     let sites: HashMap<i64, String> = evidence.iter().map(|e| (e.id, e.site.clone())).collect();

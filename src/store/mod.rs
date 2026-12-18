@@ -10,9 +10,11 @@ use url::Url;
 
 use crate::sources::http::Page;
 
+pub mod activity;
 pub mod analysis;
 pub mod claims;
 pub mod document;
+pub mod eval;
 pub mod facts;
 pub mod fetch;
 pub mod figures;
@@ -23,14 +25,17 @@ pub mod primer;
 pub mod questions;
 pub mod resolution;
 pub mod screen;
+pub mod sources;
 pub mod story;
 pub mod subquestions;
+pub mod tiers;
 pub mod tools;
 
 pub type CompanyId = i64;
 pub type QueryId = i64;
 pub type RunId = i64;
 
+#[derive(Clone)]
 pub struct Store {
     pool: PgPool,
 }
@@ -38,6 +43,7 @@ pub struct Store {
 #[derive(Debug, Clone)]
 pub struct StoredQuery {
     pub id: QueryId,
+    pub company: CompanyId,
     pub entry_point: EntryPoint,
     pub phrase: String,
     pub last_success_at: Option<DateTime<Utc>>,
@@ -168,12 +174,12 @@ impl Store {
         Ok(id)
     }
 
-    /// Makes the company's active queries exactly `plan`. Queries no longer planned are
-    /// deactivated, never deleted, so their runs and cursors stay. Returns how many are new.
+    /// Makes the company's active searches exactly `plan`; feeds are kept. Queries no longer
+    /// planned are deactivated, never deleted, so their runs and cursors stay. Returns how many are new.
     pub async fn save_plan(&self, company: CompanyId, plan: &[PlannedQuery]) -> sqlx::Result<u64> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!(
-            "update search_query set active = false where company_id = $1",
+            "update search_query set active = false where company_id = $1 and entry_point <> 'feed'",
             company
         )
         .execute(&mut *tx)
@@ -216,7 +222,7 @@ impl Store {
         company: Option<CompanyId>,
     ) -> sqlx::Result<Vec<StoredQuery>> {
         let rows = sqlx::query!(
-            "select id, entry_point, phrase, last_success_at from search_query
+            "select id, company_id, entry_point, phrase, last_success_at from search_query
              where active and ($1::bigint is null or company_id = $1) order by entry_point, id",
             company,
         )
@@ -231,6 +237,7 @@ impl Store {
                 };
                 Some(StoredQuery {
                     id: r.id,
+                    company: r.company_id,
                     entry_point,
                     phrase: r.phrase,
                     last_success_at: r.last_success_at,
@@ -261,8 +268,8 @@ impl Store {
     pub async fn finish_run(&self, run: FinishedRun) -> sqlx::Result<RunCounts> {
         let mut tx = self.pool.begin().await?;
 
-        let urls: Vec<String> = run.pages.iter().map(|p| p.url.clone()).collect();
-        let bodies: Vec<String> = run.pages.iter().map(|p| p.body.clone()).collect();
+        let (urls, bodies): (Vec<_>, Vec<_>) =
+            run.pages.into_iter().map(|p| (p.url, p.body)).unzip();
         sqlx::query!(
             "insert into raw_page (entry_run_id, url, body)
              select $1, url, body from unnest($2::text[], $3::text[]) as t(url, body)",
@@ -407,6 +414,30 @@ impl Store {
         Ok(done.rows_affected())
     }
 
+    pub async fn start_job(&self) -> sqlx::Result<i64> {
+        sqlx::query_scalar!("insert into job_run default values returning id")
+            .fetch_one(&self.pool)
+            .await
+    }
+
+    /// Runs a crash left open stay without `finished_at`.
+    pub async fn finish_job(
+        &self,
+        id: i64,
+        failed: &[String],
+        error: Option<&str>,
+    ) -> sqlx::Result<()> {
+        sqlx::query!(
+            "update job_run set finished_at = now(), failed = $2, error = $3 where id = $1",
+            id,
+            failed,
+            error,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// None when another job holds the lock.
     pub async fn try_lock(&self, name: &str) -> sqlx::Result<Option<JobLock>> {
         let mut conn = PgConnection::connect_with(&self.pool.connect_options()).await?;
@@ -520,6 +551,87 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(aliases, ["MS", "Msft"]);
+    }
+
+    #[sqlx::test]
+    async fn company_lookup_is_literal_and_prefers_ids(pool: PgPool) {
+        sqlx::raw_sql("insert into company (name) values ('Alpha'), ('Alpha Beta'), ('1')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let store = Store::from_pool(pool);
+        for query in [" ", "_", "%"] {
+            assert!(store.find_companies(query).await.unwrap().is_empty());
+        }
+        for query in ["1", " alpha "] {
+            let matches = store.find_companies(query).await.unwrap();
+            assert_eq!(matches.len(), 1);
+            assert_eq!(matches[0].id, 1);
+        }
+        assert_eq!(store.find_companies("pha").await.unwrap().len(), 2);
+    }
+
+    #[sqlx::test]
+    async fn shared_leads_have_independent_readings_and_respect_rescreens(pool: PgPool) {
+        let store = Store::from_pool(pool.clone());
+        let q = one_query(&store).await;
+        run(&store, q, now_us(), Ok(vec![keyed("https://a.com/1")])).await;
+        let execute = |sql: &'static str| sqlx::raw_sql(sql).execute(&pool);
+        execute("insert into company (name) values ('Y'), ('Z');
+                 insert into story (company_id, title) values (1, 'a'), (2, 'a');
+                 insert into lead_story (lead_id, story_id, method, rule_version)
+                 values (1, 1, 'headline', 'v'), (1, 2, 'headline', 'v');
+                 insert into lead_screen (lead_id, company_id, method, verdict, rule_version, reason)
+                 values (1, 1, 'rule', 'follow', 'v', 'r'), (1, 2, 'rule', 'follow', 'v', 'r'), (1, 2, 'rule', 'skip', 'v', 'r');")
+            .await.unwrap();
+        assert_eq!(store.fetch_members(1).await.unwrap().len(), 1);
+        assert!(store.fetch_members(2).await.unwrap().is_empty());
+        assert!(store.story_relevance(2).await.unwrap().is_empty());
+        execute("insert into document (company_id, lead_id, url, kind, content_hash, text)
+                 values (1, 1, 'https://a.com/1', 'article', 'h', 'x');
+                 insert into extraction_run (company_id, model, purpose) values (1, 'm', 'main'), (2, 'm', 'main');
+                 insert into extraction (run_id, document_id, passage_method, passage_chars, rule_version, summary)
+                 values (1, 1, 'whole', 1, 'old', 'first');")
+            .await.unwrap();
+        assert!(store.extract_candidates(2, None).await.unwrap().is_empty());
+        execute(
+            "insert into lead_screen (lead_id, company_id, method, verdict, rule_version, reason)
+                 values (1, 2, 'rule', 'follow', 'v', 'r');",
+        )
+        .await
+        .unwrap();
+        assert!(store.fetch_members(2).await.unwrap().is_empty());
+        assert_eq!(
+            store.extract_candidates(2, Some(true)).await.unwrap().len(),
+            1
+        );
+        assert!(
+            store
+                .extract_candidates(1, Some(true))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            store
+                .extract_candidates(1, Some(false))
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        execute("insert into extraction (run_id, document_id, passage_method, passage_chars, rule_version, summary)
+                 values (2, 1, 'whole', 1, 'old', 'second');
+                 insert into claim (extraction_id, document_id, company_id, statement, quote, claim_type,
+                                    subject_name, attributed_to, rule_version)
+                 select n, 1, n, 's', 'q', 'event', 'x', 'x', 'v' from generate_series(1, 2) n;")
+            .await.unwrap();
+        for (id, summary) in [(1, "first"), (2, "second")] {
+            assert_eq!(store.reading(id).await.unwrap().claims, 1);
+            let doc = store.document_row(id, 1).await.unwrap().unwrap();
+            assert_eq!(doc.summary.as_deref(), Some(summary));
+        }
+        assert!(store.document_row(3, 1).await.unwrap().is_none());
     }
 
     #[sqlx::test]

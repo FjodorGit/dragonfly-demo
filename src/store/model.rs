@@ -7,6 +7,7 @@ use domain::selection::Offered;
 use serde_json::Value;
 
 use super::{CompanyId, Store};
+use crate::agents::openai::Call;
 
 pub type QuestionId = i64;
 pub type ModelCallId = i64;
@@ -15,18 +16,6 @@ pub struct CompanyRow {
     pub id: CompanyId,
     pub name: String,
     pub cik: Option<u64>,
-}
-
-/// A model call as logged, whether or not it succeeded.
-pub struct ModelCallLog<'a> {
-    pub task: &'a str,
-    pub model: &'a str,
-    pub request: &'a Value,
-    pub response: Option<&'a Value>,
-    pub error: Option<String>,
-    pub input_tokens: u32,
-    pub output_tokens: u32,
-    pub started_at: DateTime<Utc>,
 }
 
 pub struct DecisionLog<'a> {
@@ -54,11 +43,18 @@ impl Store {
     /// Companies matching an id, ticker, name or alias exactly; failing that, by part of the name.
     pub async fn find_companies(&self, query: &str) -> sqlx::Result<Vec<CompanyRow>> {
         let query = query.trim();
-        let mut rows: Vec<CompanyRow> = sqlx::query!(
-            "select id, name, cik from company
-             where id::text = $1 or lower(name) = lower($1)
-                or exists (select 1 from unnest(tickers || aliases) t where lower(t) = lower($1))
-             order by id",
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query!(
+            "with matches as (
+                select id, name, cik, case
+                    when id::text = $1 then 1
+                    when lower(name) = lower($1) or exists (
+                        select 1 from unnest(tickers || aliases) t where lower(t) = lower($1)) then 2
+                    when strpos(lower(name), lower($1)) > 0 then 3
+                end as priority from company)
+             select id, name, cik from matches where priority = (select min(priority) from matches) order by id",
             query,
         )
         .fetch_all(&self.pool)
@@ -69,24 +65,7 @@ impl Store {
             name: r.name,
             cik: r.cik.map(|c| c as u64),
         })
-        .collect();
-        if rows.is_empty() {
-            rows = sqlx::query!(
-                "select id, name, cik from company
-                 where name ilike '%' || $1 || '%' order by id",
-                query,
-            )
-            .fetch_all(&self.pool)
-            .await?
-            .into_iter()
-            .map(|r| CompanyRow {
-                id: r.id,
-                name: r.name,
-                cik: r.cik.map(|c| c as u64),
-            })
-            .collect();
-        }
-        Ok(rows)
+        .collect())
     }
 
     pub async fn companies(&self) -> sqlx::Result<Vec<CompanyRow>> {
@@ -104,8 +83,8 @@ impl Store {
         )
     }
 
-    /// Entities of the given relations, most widely covered first. Executives known only from
-    /// Wikidata are left out once filings name the current ones.
+    /// Entities of the given relations: those a filing names first, then the most widely covered.
+    /// Executives known only from Wikidata are left out once filings name the current ones.
     pub async fn entities(
         &self,
         company: CompanyId,
@@ -118,7 +97,7 @@ impl Store {
                and not (relation = 'executive' and document_id is null and exists (
                    select 1 from entity f where f.company_id = $1 and f.relation = 'executive'
                    and f.document_id is not null))
-             order by sitelinks desc, name",
+             order by document_id is null, sitelinks desc, name",
             company,
             &relations as &[&str],
         )
@@ -187,17 +166,17 @@ impl Store {
         Ok(rows.into_iter().map(|r| (r.id, r.text)).collect())
     }
 
-    pub async fn log_model_call(&self, call: &ModelCallLog<'_>) -> sqlx::Result<ModelCallId> {
+    pub async fn log_model_call<T>(&self, task: &str, call: &Call<T>) -> sqlx::Result<ModelCallId> {
         sqlx::query_scalar!(
             "insert into model_call (task, model, request, response, error, input_tokens, output_tokens, started_at)
              values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
-            call.task,
+            task,
             call.model,
             call.request,
             call.response,
-            call.error,
-            call.input_tokens as i32,
-            call.output_tokens as i32,
+            call.result.as_ref().err().map(ToString::to_string),
+            call.usage.input_tokens as i32,
+            call.usage.output_tokens as i32,
             call.started_at,
         )
         .fetch_one(&self.pool)

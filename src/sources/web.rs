@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use texting_robots::Robot;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 use url::Url;
 
 use super::http::{Http, Pacer};
@@ -32,13 +32,15 @@ pub struct Fetched {
     pub error: Option<String>,
 }
 
+type Robots = Arc<OnceCell<Option<Robot>>>;
+
 pub struct Web {
     /// Neutral user agent, for publishers.
     open: Http,
     /// User agent with a contact, for the SEC.
     contact: Http,
     pacers: Mutex<HashMap<String, Arc<Pacer>>>,
-    robots: Mutex<HashMap<String, Arc<Option<Robot>>>>,
+    robots: Mutex<HashMap<String, Robots>>,
 }
 
 impl Web {
@@ -66,31 +68,31 @@ impl Web {
         let Some(host) = url.host_str() else {
             return false;
         };
-        let origin = format!("{}://{}", url.scheme(), url.authority());
-        let cached = self.robots.lock().await.get(&origin).cloned();
-        let robot = match cached {
-            Some(r) => r,
-            None => {
+        let origin = url.origin().ascii_serialization();
+        let cell = self
+            .robots
+            .lock()
+            .await
+            .entry(origin.clone())
+            .or_default()
+            .clone();
+        let robot = cell
+            .get_or_init(|| async {
                 self.pacer(host).await.wait().await;
                 let fetched = self
                     .get_raw(&format!("{origin}/robots.txt"), ROBOTS_TIMEOUT)
                     .await;
-                let robot = match fetched.status {
-                    Some(s) if (200..300).contains(&s) => {
+                match fetched.status? {
+                    200..=299 if fetched.error.is_none() => {
                         Robot::new(ROBOTS_AGENT, fetched.body.as_bytes()).ok()
                     }
-                    Some(s) if (400..500).contains(&s) => Robot::new(ROBOTS_AGENT, b"").ok(),
+                    429 => None,
+                    400..=499 => Robot::new(ROBOTS_AGENT, b"").ok(),
                     _ => None,
-                };
-                let robot = Arc::new(robot);
-                self.robots.lock().await.insert(origin, robot.clone());
-                robot
-            }
-        };
-        robot
-            .as_ref()
-            .as_ref()
-            .is_some_and(|r| r.allowed(url.as_str()))
+                }
+            })
+            .await;
+        robot.as_ref().is_some_and(|r| r.allowed(url.as_str()))
     }
 
     /// One GET, paced per host, without retries: the status is the answer.
@@ -117,7 +119,7 @@ impl Web {
             reqwest::header::ACCEPT,
             "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
         );
-        let resp = match request.send().await {
+        let mut resp = match request.send().await {
             Ok(r) => r,
             Err(e) => {
                 return Fetched {
@@ -136,26 +138,33 @@ impl Web {
                 .map(str::to_string),
             ..Default::default()
         };
-        if resp.content_length().is_some_and(|n| n as usize > max) {
+        if resp.content_length().is_some_and(|n| n > max as u64) {
             out.error = Some("body too large".into());
             return out;
         }
-        match resp.bytes().await {
-            Ok(bytes) => {
-                let body = decode(&bytes, out.content_type.as_deref());
-                // Postgres text cannot hold NUL.
-                let body = if body.contains('\0') {
-                    body.replace('\0', "")
-                } else {
-                    body
-                };
-                out.body = if body.len() > max {
-                    body[..body.floor_char_boundary(max)].to_string()
-                } else {
-                    body
+        let mut bytes = Vec::new();
+        loop {
+            match resp.chunk().await {
+                Ok(Some(chunk)) if chunk.len() <= max - bytes.len() => {
+                    bytes.extend_from_slice(&chunk)
+                }
+                Ok(Some(_)) => {
+                    out.error = Some("body too large".into());
+                    return out;
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    out.error = Some(e.to_string());
+                    return out;
                 }
             }
-            Err(e) => out.error = Some(e.to_string()),
+        }
+        let mut body = decode(&bytes, out.content_type.as_deref());
+        body.retain(|c| c != '\0');
+        if body.len() > max {
+            out.error = Some("decoded body too large".into());
+        } else {
+            out.body = body;
         }
         out
     }
@@ -203,7 +212,7 @@ pub fn article_text(html: &str, url: &str) -> Extracted {
     match parsed {
         Some(a) => Extracted {
             title: Some(a.title.trim().to_string()).filter(|t| !t.is_empty()),
-            text: tidy(&a.text_content),
+            text: super::tidy(&a.text_content),
         },
         None => Extracted::default(),
     }
@@ -215,26 +224,6 @@ pub fn filing_text(html: &str) -> Extracted {
         title: None,
         text: html_to_text(html),
     }
-}
-
-/// Paragraphs separated by one blank line, whitespace collapsed within lines.
-fn tidy(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut blank = false;
-    for line in text.lines() {
-        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
-        if line.is_empty() {
-            blank = true;
-            continue;
-        }
-        if blank && !out.is_empty() {
-            out.push('\n');
-        }
-        blank = false;
-        out.push_str(&line);
-        out.push('\n');
-    }
-    out
 }
 
 #[cfg(test)]
@@ -286,6 +275,31 @@ mod tests {
                 .text
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn concurrent_robots_checks_share_one_request_and_respect_rate_limits() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let requests = Arc::new(AtomicUsize::new(0));
+        let count = requests.clone();
+        let app = axum::Router::new().route(
+            "/robots.txt",
+            axum::routing::get(move || async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                axum::http::StatusCode::TOO_MANY_REQUESTS
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = Url::parse(&format!("http://{}/a", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let http = Http::new("test").unwrap();
+        let web = Web::new(http.clone(), http);
+        assert_eq!(
+            tokio::join!(web.allowed(&url), web.allowed(&url)),
+            (false, false)
+        );
+        assert_eq!(requests.load(Ordering::SeqCst), 1);
+        server.abort();
     }
 
     #[test]

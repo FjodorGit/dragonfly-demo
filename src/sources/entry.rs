@@ -1,66 +1,18 @@
 use std::sync::Arc;
 
 use domain::entity::CompanyProfile;
-use domain::lead::{EntryPoint, Lead, Query};
+use domain::lead::{EntryPoint as Search, Lead, Query};
 use futures::future::join_all;
 
 use super::bluesky::Bluesky;
 use super::edgar::{Edgar, Registrant, SEC_INTERVAL};
 use super::edgar_fts::EdgarFullText;
+use super::feed::Feeds;
 use super::gdelt::Gdelt;
 use super::google_news::GoogleNews;
 use super::hacker_news::HackerNews;
 use super::http::{Found, Http, Pacer, Page, Result, SourceError};
 use super::wikidata::Wikidata;
-
-/// Entry points that return leads for a phrase. For EDGAR submissions the phrase is the CIK.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Search {
-    EdgarSubmissions,
-    EdgarFullText,
-    Gdelt,
-    GoogleNews,
-    HackerNews,
-    Bluesky,
-}
-
-impl Search {
-    /// The free-text searches, which all accept a company or entity name.
-    pub const TEXT: [Search; 5] = [
-        Search::EdgarFullText,
-        Search::Gdelt,
-        Search::GoogleNews,
-        Search::HackerNews,
-        Search::Bluesky,
-    ];
-
-    pub fn entry_point(self) -> EntryPoint {
-        match self {
-            Search::EdgarSubmissions => EntryPoint::EdgarSubmissions,
-            Search::EdgarFullText => EntryPoint::EdgarFullText,
-            Search::Gdelt => EntryPoint::Gdelt,
-            Search::GoogleNews => EntryPoint::GoogleNews,
-            Search::HackerNews => EntryPoint::HackerNews,
-            Search::Bluesky => EntryPoint::Bluesky,
-        }
-    }
-
-    pub fn from_entry_point(entry_point: EntryPoint) -> Option<Search> {
-        match entry_point {
-            EntryPoint::Wikidata => None,
-            EntryPoint::EdgarSubmissions => Some(Search::EdgarSubmissions),
-            EntryPoint::EdgarFullText => Some(Search::EdgarFullText),
-            EntryPoint::Gdelt => Some(Search::Gdelt),
-            EntryPoint::GoogleNews => Some(Search::GoogleNews),
-            EntryPoint::HackerNews => Some(Search::HackerNews),
-            EntryPoint::Bluesky => Some(Search::Bluesky),
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Search> {
-        EntryPoint::parse(name).and_then(Search::from_entry_point)
-    }
-}
 
 /// Result of one search. A failure is reported, never fatal to the others.
 /// `pages` holds every response received, also when parsing failed.
@@ -73,34 +25,41 @@ pub struct Outcome {
 }
 
 pub struct EntryPoints {
-    pub wikidata: Wikidata,
+    wikidata: Wikidata,
     pub edgar: Edgar,
-    pub edgar_full_text: EdgarFullText,
-    pub gdelt: Gdelt,
-    pub google_news: GoogleNews,
-    pub hacker_news: HackerNews,
-    pub bluesky: Bluesky,
+    edgar_full_text: EdgarFullText,
+    gdelt: Gdelt,
+    google_news: GoogleNews,
+    hacker_news: HackerNews,
+    bluesky: Bluesky,
+    pub feeds: Feeds,
 }
 
 impl EntryPoints {
-    pub fn new(http: Http) -> Self {
+    pub fn new(contact: Http, open: Http) -> Self {
         let sec = Arc::new(Pacer::new(SEC_INTERVAL));
         EntryPoints {
-            wikidata: Wikidata::new(http.clone()),
-            edgar: Edgar::new(http.clone(), sec.clone()),
-            edgar_full_text: EdgarFullText::new(http.clone(), sec),
-            gdelt: Gdelt::new(http.clone()),
-            google_news: GoogleNews::new(http.clone()),
-            hacker_news: HackerNews::new(http.clone()),
-            bluesky: Bluesky::new(http),
+            wikidata: Wikidata::new(contact.clone()),
+            edgar: Edgar::new(contact.clone(), sec.clone()),
+            edgar_full_text: EdgarFullText::new(contact.clone(), sec),
+            gdelt: Gdelt::new(open.clone()),
+            google_news: GoogleNews::new(open.clone()),
+            hacker_news: HackerNews::new(open.clone()),
+            bluesky: Bluesky::new(open.clone()),
+            feeds: Feeds::new(open, contact),
         }
     }
 
     pub async fn run(&self, search: Search, query: &Query) -> Outcome {
+        self.run_named(search, query, &[]).await
+    }
+
+    /// `names`: what a feed item must mention to be a lead; only feeds use them.
+    pub async fn run_named(&self, search: Search, query: &Query, names: &[String]) -> Outcome {
         let mut pages = Vec::new();
         let mut missed = None;
         let result = self
-            .dispatch(search, query, &mut pages)
+            .dispatch(search, query, names, &mut pages)
             .await
             .map(|mut found| {
                 let over = found.leads.len().saturating_sub(query.limit);
@@ -113,7 +72,7 @@ impl EntryPoints {
                 found.leads
             });
         if let Err(e) = &result {
-            tracing::error!(entry_point = search.entry_point().as_str(), phrase = %query.phrase, error = %e, "entry point failed");
+            tracing::error!(entry_point = search.as_str(), phrase = %query.phrase, error = %e, "entry point failed");
         }
         Outcome {
             search,
@@ -127,6 +86,7 @@ impl EntryPoints {
         &self,
         search: Search,
         query: &Query,
+        names: &[String],
         pages: &mut Vec<Page>,
     ) -> Result<Found> {
         match search {
@@ -143,6 +103,7 @@ impl EntryPoints {
             Search::GoogleNews => self.google_news.search(query, pages).await,
             Search::HackerNews => self.hacker_news.search(query, pages).await,
             Search::Bluesky => self.bluesky.search(query, pages).await,
+            Search::Feed => self.feeds.poll(query, names, pages).await,
         }
     }
 
@@ -155,20 +116,15 @@ impl EntryPoints {
         let (wikidata, edgar_by_name) =
             tokio::join!(self.wikidata.resolve(name), self.edgar.resolve(name));
 
-        let mut profile = match wikidata {
-            Ok(Some(p)) => p,
-            Ok(None) => CompanyProfile {
+        let mut profile = wikidata
+            .unwrap_or_else(|e| {
+                tracing::error!(entry_point = "wikidata", error = %e, "entry point failed");
+                None
+            })
+            .unwrap_or_else(|| CompanyProfile {
                 name: name.to_string(),
                 ..Default::default()
-            },
-            Err(e) => {
-                tracing::error!(entry_point = "wikidata", error = %e, "entry point failed");
-                CompanyProfile {
-                    name: name.to_string(),
-                    ..Default::default()
-                }
-            }
-        };
+            });
 
         let registrant = match edgar_by_name {
             Ok(by_name) => self.registrant(&profile.tickers, by_name).await,

@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::figures::{Claim, Standing, decide};
 use futures::StreamExt;
 
@@ -12,7 +11,7 @@ use crate::agents::compare_figures::{self, Input, TASK};
 use crate::agents::openai::OpenAi;
 use crate::report::cost;
 use crate::store::Store;
-use crate::store::model::{CompanyRow, ModelCallLog};
+use crate::store::model::CompanyRow;
 
 /// Claims compared at once; a metric with more is compared newest first, in parts.
 const CALL_SIZE: usize = 40;
@@ -55,29 +54,17 @@ pub async fn compare(store: &Store, model: &str, company: &CompanyRow) -> Result
                 company: &company.name,
                 groups,
             };
-            let started_at = Utc::now();
             let call = compare_figures::run(client, model, &input).await;
-            (groups, started_at, call)
+            (groups, call)
         }
     }))
     .buffer_unordered(CONCURRENCY);
     let (mut failed, mut input, mut output) = (0, 0u64, 0u64);
     let mut found = Vec::new();
-    while let Some((groups, started_at, call)) = answers.next().await {
+    while let Some((groups, call)) = answers.next().await {
         input += u64::from(call.usage.input_tokens);
         output += u64::from(call.usage.output_tokens);
-        let id = store
-            .log_model_call(&ModelCallLog {
-                task: TASK,
-                model: &call.model,
-                request: &call.request,
-                response: call.response.as_ref(),
-                error: call.result.as_ref().err().map(|e| e.to_string()),
-                input_tokens: call.usage.input_tokens,
-                output_tokens: call.usage.output_tokens,
-                started_at,
-            })
-            .await?;
+        let id = store.log_model_call(TASK, &call).await?;
         let raw = match call.result {
             Ok(raw) => raw,
             Err(e) if e.stops_run() => return Err(e.into()),

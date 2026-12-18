@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 
 import { Front } from "~/front"
-import { count, date, getCompanies, getPrimer, type Primer } from "~/primer"
+import { ago, count, date, getCompanies, getPrimer, type Primer } from "~/primer"
 import { QuestionPage } from "~/question"
 import { QuoteSlip } from "~/sources"
 
@@ -69,8 +69,8 @@ function Page() {
         when={primer()}
         fallback={
           <Notice>
-            {asked ? `No company called “${asked}” is followed.` : "No company is followed yet."} Add
-            one with <code>dragonfly add</code>.
+            {asked ? `No company called “${asked}” is followed.` : "No company is followed yet."}{" "}
+            Add one with <code>dragonfly add</code>.
           </Notice>
         }
       >
@@ -101,26 +101,29 @@ function PrimerView(props: { primer: Primer }) {
                 <span>{count(reading().documents, "document")}</span>
                 <span>{count(reading().sites, "site")}</span>
                 <span>{count(reading().claims, "claim")}</span>
+                <Show when={props.primer.checked}>
+                  {checked => <span title={date(checked())}>Checked {ago(checked())}</span>}
+                </Show>
               </p>
             </header>
             <Front primer={props.primer} />
           </>
         }
       >
-        <nav
-          aria-label="Questions"
-          class="listing mt-6 flex items-baseline justify-between gap-x-6 border-t-4 border-b border-foreground py-1.5"
-        >
-          <a href="#" class="headline text-xl leading-none hover:underline hover:underline-offset-3">
+        <nav aria-label="Questions" class="question-nav">
+          <a
+            href="#"
+            class="headline text-xl leading-tight hover:underline hover:underline-offset-3"
+          >
             {props.primer.name}
           </a>
-          <span class="flex gap-x-5">
+          <div class="question-nav-turns">
             <Turn to={questions()[at() - 1]?.id}>Previous</Turn>
             <span class="text-muted-foreground">
               Question {at() + 1} of {questions().length}
             </span>
             <Turn to={questions()[at() + 1]?.id}>Next</Turn>
-          </span>
+          </div>
         </nav>
         <Show when={questions()[at()]} keyed>
           {question => <QuestionPage question={question} ledger={props.primer} />}
@@ -133,7 +136,14 @@ function PrimerView(props: { primer: Primer }) {
 
 function Turn(props: { to: number | undefined; children: any }) {
   return (
-    <Show when={props.to} fallback={<span class="text-border">{props.children}</span>}>
+    <Show
+      when={props.to !== undefined}
+      fallback={
+        <span aria-disabled="true" class="text-muted-foreground">
+          {props.children}
+        </span>
+      }
+    >
       <a href={`#${props.to}`} class="font-semibold hover:underline hover:underline-offset-3">
         {props.children}
       </a>

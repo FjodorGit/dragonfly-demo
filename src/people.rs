@@ -2,13 +2,12 @@
 //! the form news uses; code checks each group, then merges.
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::people::validate;
 use serde_json::json;
 
 use crate::agents::openai::{OpenAi, request_body};
 use crate::agents::resolve_people::{self, Input, RULE_VERSION, TASK};
-use crate::store::model::{DecisionLog, ModelCallLog};
+use crate::store::model::DecisionLog;
 use crate::store::{CompanyId, Store};
 
 pub async fn resolve(store: &Store, model: &str, company: CompanyId, dry_run: bool) -> Result<()> {
@@ -34,20 +33,8 @@ pub async fn resolve(store: &Store, model: &str, company: CompanyId, dry_run: bo
     }
 
     let client = OpenAi::from_env()?;
-    let started_at = Utc::now();
     let call = resolve_people::run(&client, model, &input).await;
-    let call_id = store
-        .log_model_call(&ModelCallLog {
-            task: TASK,
-            model: &call.model,
-            request: &call.request,
-            response: call.response.as_ref(),
-            error: call.result.as_ref().err().map(|e| e.to_string()),
-            input_tokens: call.usage.input_tokens,
-            output_tokens: call.usage.output_tokens,
-            started_at,
-        })
-        .await?;
+    let call_id = store.log_model_call(TASK, &call).await?;
     let raw = call.result.context("people resolution failed")?;
 
     let resolution = validate(&raw, &people);

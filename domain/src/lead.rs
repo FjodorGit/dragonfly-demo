@@ -2,23 +2,22 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-/// Fixed search infrastructure. Identical for every company.
+/// Sources of leads. Wikidata resolves names, but never returns leads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryPoint {
-    Wikidata,
     EdgarSubmissions,
     EdgarFullText,
     Gdelt,
     GoogleNews,
     HackerNews,
     Bluesky,
+    /// A followed source's own feed; the phrase is the feed's URL.
+    Feed,
 }
 
 impl EntryPoint {
-    pub const ALL: [EntryPoint; 7] = [
-        EntryPoint::Wikidata,
-        EntryPoint::EdgarSubmissions,
+    pub const TEXT: [EntryPoint; 5] = [
         EntryPoint::EdgarFullText,
         EntryPoint::Gdelt,
         EntryPoint::GoogleNews,
@@ -27,18 +26,21 @@ impl EntryPoint {
     ];
 
     pub fn parse(name: &str) -> Option<EntryPoint> {
-        EntryPoint::ALL.into_iter().find(|e| e.as_str() == name)
+        Self::TEXT
+            .into_iter()
+            .chain([Self::EdgarSubmissions, Self::Feed])
+            .find(|e| e.as_str() == name)
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
-            EntryPoint::Wikidata => "wikidata",
             EntryPoint::EdgarSubmissions => "edgar_submissions",
             EntryPoint::EdgarFullText => "edgar_full_text",
             EntryPoint::Gdelt => "gdelt",
             EntryPoint::GoogleNews => "google_news",
             EntryPoint::HackerNews => "hacker_news",
             EntryPoint::Bluesky => "bluesky",
+            EntryPoint::Feed => "feed",
         }
     }
 }

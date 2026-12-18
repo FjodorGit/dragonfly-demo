@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use domain::claims::{Label, Offered, RULE_VERSION, RawReading, max_claims, verify};
+use domain::claims::{Label, Offered, RawReading, max_claims, verify};
 use domain::entity::Relation;
 use domain::passages::{Doc, Method, Selection, select};
 use domain::relevance::{Followed, Lane, PRIMARY_SITES, StoryScore, share};
@@ -15,7 +15,6 @@ use futures::StreamExt;
 use crate::agents::extract_claims::{self, Document, Entity, Input, TASK};
 use crate::agents::openai::OpenAi;
 use crate::store::claims::{ExtractCandidate, ExtractionRunId, NewExtraction, StoredLabel};
-use crate::store::model::ModelCallLog;
 use crate::store::{CompanyId, Store};
 
 /// Documents read at once.
@@ -26,7 +25,7 @@ pub struct Prepared {
     pub doc: ExtractCandidate,
     pub selection: Selection,
     /// Its story's lane and score; None if the story is not worth reading.
-    pub rank: Option<(Lane, f64)>,
+    pub rank: Option<(Lane, usize)>,
 }
 
 impl Prepared {
@@ -38,24 +37,33 @@ impl Prepared {
     }
 }
 
-pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>> {
+pub async fn prepare(
+    store: &Store,
+    company: CompanyId,
+    pick: Option<Pick>,
+) -> Result<Vec<Prepared>> {
+    let docs = store
+        .extract_candidates(company, pick.map(|p| p == Pick::Unread))
+        .await?;
+    if docs.is_empty() {
+        return Ok(Vec::new());
+    }
     let names = store.passage_names(company).await?;
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut members: HashMap<i64, Vec<(Option<String>, Followed)>> = HashMap::new();
     for (story, site, relevance) in store.story_relevance(company).await? {
         members.entry(story).or_default().push((site, relevance));
     }
-    let ranks: HashMap<i64, Option<(Lane, f64)>> = members
+    let ranks: HashMap<_, _> = members
         .iter()
-        .map(|(story, ms)| {
+        .filter_map(|(story, ms)| {
             let score = StoryScore::of(ms.iter().map(|(site, r)| (site.as_deref(), r)));
-            (*story, score.best())
+            Some((*story, score.best()?))
         })
         .collect();
-    Ok(store
-        .extract_candidates(company)
-        .await?
+    Ok(docs
         .into_iter()
+        .filter(|doc| pick != Some(Pick::OutdatedOwn) || doc.own)
         .map(|doc| {
             let kind = match doc.kind.as_str() {
                 "post" => Doc::Post,
@@ -69,8 +77,8 @@ pub async fn prepare(store: &Store, company: CompanyId) -> Result<Vec<Prepared>>
             let selection = select(kind, &doc.text, &names);
             // Reports stored at company setup have no lead or story; they rank as own reports.
             let rank = match doc.story {
-                Some(s) => ranks.get(&s).copied().flatten(),
-                None if doc.own => Some((Lane::General, PRIMARY_SITES as f64)),
+                Some(s) => ranks.get(&s).copied(),
+                None if doc.own => Some((Lane::General, PRIMARY_SITES)),
                 None => None,
             };
             Prepared {
@@ -93,36 +101,26 @@ pub enum Pick {
     OutdatedAll,
 }
 
-impl Pick {
-    fn takes(self, doc: &ExtractCandidate) -> bool {
-        let outdated = doc.read_under.as_deref().is_some_and(|v| v != RULE_VERSION);
-        match self {
-            Pick::Unread => doc.read_under.is_none(),
-            Pick::OutdatedOwn => outdated && doc.own,
-            Pick::OutdatedAll => outdated,
-        }
-    }
-}
-
 /// Up to `limit` readable documents of those picked: those of stories worth reading
 /// first, shared out across lanes like fetching, newest first on ties, then the rest.
-pub fn choose(docs: Vec<Prepared>, pick: Pick, limit: usize) -> Vec<Prepared> {
-    let mut docs: Vec<Option<Prepared>> = docs
-        .into_iter()
-        .filter(|p| p.readable() && pick.takes(&p.doc))
-        .map(Some)
-        .collect();
-    docs.sort_by_key(|p| std::cmp::Reverse(p.as_ref().and_then(|p| p.doc.published_at)));
-    let items: Vec<(usize, Lane, f64)> = docs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| p.as_ref()?.rank.map(|(lane, score)| (i, lane, score)))
-        .collect();
-    let mut order = share(&items, limit);
-    let ranked: HashSet<usize> = items.iter().map(|(i, ..)| *i).collect();
-    order.extend((0..docs.len()).filter(|i| !ranked.contains(i)));
-    order.truncate(limit);
-    order.into_iter().filter_map(|i| docs[i].take()).collect()
+pub fn choose(mut docs: Vec<Prepared>, limit: usize) -> Vec<Prepared> {
+    docs.retain(Prepared::readable);
+    docs.sort_by_key(|p| std::cmp::Reverse(p.doc.published_at));
+    by_rank(docs, limit)
+}
+
+fn by_rank(docs: Vec<Prepared>, limit: usize) -> Vec<Prepared> {
+    let mut rest = Vec::new();
+    let ranked = docs.into_iter().filter_map(|p| match p.rank {
+        Some((lane, score)) => Some((p, lane, score)),
+        None => {
+            rest.push(p);
+            None
+        }
+    });
+    let mut picked = share(ranked, limit);
+    picked.extend(rest.into_iter().take(limit - picked.len()));
+    picked
 }
 
 /// Documents of `n` stories worth reading, one per story (the one with most to read), shared
@@ -134,19 +132,8 @@ pub fn most_relevant(docs: Vec<Prepared>, n: usize) -> Vec<Prepared> {
         .collect();
     docs.sort_by_cached_key(|p| (std::cmp::Reverse(p.selection.chars(&p.doc.text)), p.doc.id));
     let mut stories = HashSet::new();
-    docs.retain(|p| stories.insert(p.doc.story));
-    let items: Vec<(usize, Lane, f64)> = docs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| p.rank.map(|(lane, score)| (i, lane, score)))
-        .collect();
-    let chosen: HashSet<usize> = share(&items, n).into_iter().collect();
-    let mut picked: Vec<Prepared> = docs
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| chosen.contains(i))
-        .map(|(_, p)| p)
-        .collect();
+    docs.retain(|p| p.doc.story.is_none_or(|id| stories.insert(id)));
+    let mut picked = by_rank(docs, n);
     picked.sort_by_key(|p| (p.doc.published_at, p.doc.id));
     picked
 }
@@ -170,7 +157,7 @@ struct Reading<'a> {
     text: String,
     topics: Vec<Label>,
     metrics: Vec<Label>,
-    started_at: chrono::DateTime<Utc>,
+    chars: usize,
     call: crate::agents::openai::Call<RawReading>,
 }
 
@@ -229,6 +216,7 @@ pub async fn extract(
         let metrics = store.labels(company.id, scope, true).await?;
         let (topic_in, metric_in) = (label_in(&topics), label_in(&metrics));
         let text = p.selection.render(&p.doc.text);
+        let chars = p.selection.chars(&p.doc.text);
         let input = Input {
             company: &company.name,
             tickers,
@@ -236,7 +224,7 @@ pub async fn extract(
             questions,
             topics: &topic_in,
             metrics: &metric_in,
-            max_claims: max_claims(text.len()),
+            max_claims: max_claims(chars),
             document: Document {
                 kind: &p.doc.kind,
                 site: p.doc.site.as_deref(),
@@ -245,7 +233,6 @@ pub async fn extract(
                 text: &text,
             },
         };
-        let started_at = Utc::now();
         let call = extract_claims::run(client, model, &input).await;
         anyhow::Ok(Reading {
             n,
@@ -253,7 +240,7 @@ pub async fn extract(
             text,
             topics: as_labels(&topics),
             metrics: as_labels(&metrics),
-            started_at,
+            chars,
             call,
         })
     }))
@@ -266,25 +253,14 @@ pub async fn extract(
             text,
             topics,
             metrics,
-            started_at,
+            chars,
             call,
         } = r?;
         summary.documents += 1;
         summary.input_tokens += u64::from(call.usage.input_tokens);
         summary.output_tokens += u64::from(call.usage.output_tokens);
         let error = call.result.as_ref().err().map(|e| e.to_string());
-        let call_id = store
-            .log_model_call(&ModelCallLog {
-                task: TASK,
-                model: &call.model,
-                request: &call.request,
-                response: call.response.as_ref(),
-                error: error.clone(),
-                input_tokens: call.usage.input_tokens,
-                output_tokens: call.usage.output_tokens,
-                started_at,
-            })
-            .await?;
+        let call_id = store.log_model_call(TASK, &call).await?;
         let verified = call.result.as_ref().ok().map(|raw| {
             verify(
                 raw,
@@ -296,7 +272,7 @@ pub async fn extract(
                     topics: &topics,
                     metrics: &metrics,
                     read_on: Utc::now().date_naive(),
-                    max_claims: max_claims(text.len()),
+                    max_claims: max_claims(chars),
                 },
             )
         });
@@ -308,7 +284,7 @@ pub async fn extract(
                 document: p.doc.id,
                 model_call: Some(call_id),
                 passage_method: p.selection.method.as_str(),
-                passage_chars: p.selection.chars(&p.doc.text) as i32,
+                passage_chars: chars as i32,
                 summary: verified.as_ref().map(|v| v.summary.as_str()),
                 relevance: verified.as_ref().map(|v| &v.relevance),
                 error: error.as_deref(),
@@ -317,6 +293,7 @@ pub async fn extract(
             .await?;
         if let Some(v) = &verified {
             summary.malformed += v.malformed;
+            summary.figures_dropped += v.figures_dropped;
             for c in &v.claims {
                 match c.rejection {
                     None => summary.accepted += 1,

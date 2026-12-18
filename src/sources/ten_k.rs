@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use domain::passages::item_prefix as item_heading;
+
 const TEXT_WIDTH: usize = 1_000_000;
 
 /// Byte ranges into the text returned by `html_to_text`. None when a section was not found.
@@ -22,22 +24,7 @@ pub fn html_to_text(html: &str) -> String {
         .no_table_borders()
         .string_from_read(html.as_bytes(), TEXT_WIDTH)
         .unwrap_or_default();
-    let mut out = String::with_capacity(raw.len());
-    let mut blank = false;
-    for line in raw.lines() {
-        let line = collapse_spaces(line);
-        if line.is_empty() {
-            blank = true;
-            continue;
-        }
-        if blank && !out.is_empty() {
-            out.push('\n');
-        }
-        blank = false;
-        out.push_str(&line);
-        out.push('\n');
-    }
-    out
+    super::tidy(&raw)
 }
 
 fn strip_ix_header(html: &str) -> String {
@@ -53,21 +40,6 @@ fn strip_ix_header(html: &str) -> String {
         at = start + j + "</ix:header>".len();
     }
     out.push_str(&html[at..]);
-    out
-}
-
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{200b}' | '\u{feff}')
-}
-
-fn collapse_spaces(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    for word in line.split(is_space).filter(|w| !w.is_empty()) {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(word);
-    }
     out
 }
 
@@ -88,40 +60,6 @@ fn lines(text: &str) -> Vec<Line<'_>> {
             }
         })
         .collect()
-}
-
-/// "Item 1A. Risk Factors" -> ("1a", "Risk Factors"). Heading-like lines only.
-fn item_heading(line: &str) -> Option<(String, &str)> {
-    if line.len() > 120 {
-        return None;
-    }
-    let head = line.get(..4)?;
-    if !head.eq_ignore_ascii_case("item") {
-        return None;
-    }
-    let rest = line[4..].trim_start();
-    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    if digits == 0 || digits > 2 {
-        return None;
-    }
-    let mut id = rest[..digits].to_string();
-    let mut rest = &rest[digits..];
-    if let Some(c) = rest.chars().next()
-        && c.is_ascii_alphabetic()
-        && !rest[1..].starts_with(|n: char| n.is_alphanumeric())
-    {
-        id.push(c.to_ascii_lowercase());
-        rest = &rest[1..];
-    }
-    if rest.starts_with(|c: char| c.is_alphanumeric()) {
-        return None;
-    }
-    let title = rest
-        .trim_start_matches(|c: char| {
-            is_space(c) || matches!(c, '.' | ':' | '-' | '\u{2013}' | '\u{2014}' | '|')
-        })
-        .trim();
-    Some((id, title))
 }
 
 fn starts_with_ci(s: &str, prefix: &str) -> bool {

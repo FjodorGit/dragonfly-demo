@@ -111,7 +111,8 @@ impl Store {
 
     /// Current verdicts for the company's leads, plus leads not screened yet.
     pub async fn screen_counts(&self, company: CompanyId) -> sqlx::Result<ScreenCounts> {
-        let r = sqlx::query!(
+        sqlx::query_as!(
+            ScreenCounts,
             r#"with leads as (
                  select distinct s.lead_id from lead_sighting s
                  join entry_run r on r.id = s.entry_run_id
@@ -127,11 +128,6 @@ impl Store {
             company,
         )
         .fetch_one(&self.pool)
-        .await?;
-        Ok(ScreenCounts {
-            follow: r.follow,
-            skip: r.skip,
-            pending: r.pending,
-        })
+        .await
     }
 }

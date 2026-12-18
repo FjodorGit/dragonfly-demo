@@ -2,7 +2,6 @@
 //! answer, stores it as a decision and rewrites the company's queries.
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use domain::entity::Relation;
 use domain::plan::{Candidate, plan};
 use domain::selection::validate;
@@ -10,7 +9,7 @@ use serde_json::json;
 
 use crate::agents::openai::{OpenAi, request_body};
 use crate::agents::select_entities::{self, Input, RULE_VERSION, TASK};
-use crate::store::model::{DecisionLog, ModelCallLog};
+use crate::store::model::DecisionLog;
 use crate::store::{CompanyId, Store};
 
 const OFFERED: [Relation; 5] = [
@@ -45,20 +44,8 @@ pub async fn select(store: &Store, model: &str, company: CompanyId, dry_run: boo
     }
 
     let client = OpenAi::from_env()?;
-    let started_at = Utc::now();
     let call = select_entities::run(&client, model, &input).await;
-    let call_id = store
-        .log_model_call(&ModelCallLog {
-            task: TASK,
-            model: &call.model,
-            request: &call.request,
-            response: call.response.as_ref(),
-            error: call.result.as_ref().err().map(|e| e.to_string()),
-            input_tokens: call.usage.input_tokens,
-            output_tokens: call.usage.output_tokens,
-            started_at,
-        })
-        .await?;
+    let call_id = store.log_model_call(TASK, &call).await?;
     let raw = call.result.context("entity selection failed")?;
 
     let selection = validate(&raw, &offered);

@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use domain::facts::{Checked, Claim, Fact, Set, candidates, validate};
 use futures::StreamExt;
 
@@ -13,7 +12,7 @@ use crate::agents::group_claims::{self, Input, TASK};
 use crate::agents::openai::{Call, OpenAi};
 use crate::report::cost;
 use crate::store::Store;
-use crate::store::model::{CompanyRow, ModelCallId, ModelCallLog};
+use crate::store::model::{CompanyRow, ModelCallId};
 
 /// Claims and stored facts in one call; small sets share one.
 const CALL_SIZE: usize = 40;
@@ -55,10 +54,8 @@ pub async fn group(store: &Store, model: &str, company: &CompanyRow) -> Result<(
         let client = OpenAi::from_env()?;
         let batches = pack(&open);
         let mut calls = ask(&client, model, company, &batches);
-        while let Some((batch, started_at, call)) = calls.next().await {
-            let Some((id, c)) =
-                settle(store, company, &batch, started_at, call, &mut totals).await?
-            else {
+        while let Some((batch, call)) = calls.next().await {
+            let Some((id, c)) = settle(store, company, batch, call, &mut totals).await? else {
                 continue;
             };
             store.save_facts(company.id, Some(id), &c.facts).await?;
@@ -108,11 +105,7 @@ fn pack<'a>(sets: &[&'a Set<'a>]) -> Vec<Vec<&'a Set<'a>>> {
     batches
 }
 
-type Answer<'a> = (
-    Vec<&'a Set<'a>>,
-    chrono::DateTime<Utc>,
-    Call<domain::facts::RawFacts>,
-);
+type Answer<'a> = (&'a [&'a Set<'a>], Call<domain::facts::RawFacts>);
 
 fn ask<'a>(
     client: &'a OpenAi,
@@ -127,9 +120,8 @@ fn ask<'a>(
                     company: &company.name,
                     sets,
                 };
-                let started_at = Utc::now();
                 let call = group_claims::run(client, model, &input).await;
-                (sets.clone(), started_at, call)
+                (sets.as_slice(), call)
             })
             .buffer_unordered(CONCURRENCY),
     )
@@ -140,24 +132,12 @@ async fn settle(
     store: &Store,
     company: &CompanyRow,
     sets: &[&Set<'_>],
-    started_at: chrono::DateTime<Utc>,
     call: Call<domain::facts::RawFacts>,
     totals: &mut Totals,
 ) -> Result<Option<(ModelCallId, Checked)>> {
     totals.input_tokens += u64::from(call.usage.input_tokens);
     totals.output_tokens += u64::from(call.usage.output_tokens);
-    let id = store
-        .log_model_call(&ModelCallLog {
-            task: TASK,
-            model: &call.model,
-            request: &call.request,
-            response: call.response.as_ref(),
-            error: call.result.as_ref().err().map(|e| e.to_string()),
-            input_tokens: call.usage.input_tokens,
-            output_tokens: call.usage.output_tokens,
-            started_at,
-        })
-        .await?;
+    let id = store.log_model_call(TASK, &call).await?;
     match call.result {
         Ok(raw) => {
             let checked = validate(&raw, sets, &company.name);
@@ -239,10 +219,8 @@ pub async fn sample(store: &Store, company: &CompanyRow, opts: &Sample<'_>) -> R
         let mut facts = Vec::new();
         let mut rejected = Vec::new();
         let mut calls = ask(&client, model, company, &batches);
-        while let Some((batch, started_at, call)) = calls.next().await {
-            if let Some((_, c)) =
-                settle(store, company, &batch, started_at, call, &mut totals).await?
-            {
+        while let Some((batch, call)) = calls.next().await {
+            if let Some((_, c)) = settle(store, company, batch, call, &mut totals).await? {
                 facts.extend(c.facts);
                 rejected.extend(c.rejected);
             }

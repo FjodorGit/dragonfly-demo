@@ -1,0 +1,14 @@
+[Unit]
+Description=dragonfly: search, read and bring the primers up to date
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=dragonfly
+WorkingDirectory=/opt/dragonfly
+EnvironmentFile=/etc/dragonfly.env
+ExecStart=/opt/dragonfly/bin/dragonfly run
+# A hung run is killed; the missing success ping then raises the alert.
+TimeoutStartSec=3h
+Nice=10

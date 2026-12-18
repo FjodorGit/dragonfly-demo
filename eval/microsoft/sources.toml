@@ -1,0 +1,331 @@
+# Sites the system read. Set `tier` to what you judge each to be:
+#   own       the company's own reports
+#   official  a regulator, court, government, or the body that measured something
+#   original  a publication that finds things out itself
+#   outlet    a publication that mostly reports what others found
+#   farm      rewrites others' stories, often automatically
+#   social    posts by anyone
+#   relay     not a source: a redirect, shortener or aggregator
+# Write why in `note`. Leave `tier` empty to skip a site.
+
+[[source]]
+site = "sec.gov"
+claims = 198
+documents = 15
+examples = ["EX-99.1: press release with 8-K filed 2026-10-28: “Revenue was $92.3 billion and increased 19%” <https://sec.gov/Archives/edgar/data/789019/000119312526436122/msft-ex99_1.htm>", "EX-99.1: press release with 8-K filed 2026-04-29: “Revenue was $82.9 billion” <https://sec.gov/Archives/edgar/data/789019/000119312526191457/msft-ex99_1.htm>", "Microsoft 10-K filed 2026-07-29: “Total revenue $ 331,839 $ 281,724 18%” <https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm>"]
+tier = "own"
+note = ""
+
+[[source]]
+site = "bsky.app"
+claims = 97
+documents = 59
+examples = ["untitled: “Microsoft's commercial backlog rose 73% in a year, to $677bn.” <https://bsky.app/profile/footnote-13.bsky.social/post/3n4s36j5oer2z>", "untitled: “Microsoft a confirmé mercredi qu'une panne Azure Storage de 11 heures, du 13 au 14 décembre, a été déclenchée par son propre scan de vulnérabilité interne. Aucune intrusion n'est en cause, mais plus de vingt services cloud ont été affectés.” <https://bsky.app/profile/emzrsxn.bsky.social/post/3n4tzvus5472x>", "untitled: “$428.19” <https://bsky.app/profile/sunspotalgo.com/post/3n4p2nv4huk2a>"]
+tier = "social"
+note = ""
+
+[[source]]
+site = "techcommunity.microsoft.com"
+claims = 74
+documents = 8
+examples = ["""
+HorizonDB: PostgreSQL for enterprises, developers, 
+and agents on Azure and Fabric: “Today at Microsoft Ignite, we're thrilled to announce the general availability of Azure HorizonDB” <https://techcommunity.microsoft.com/blog/ADforPostgreSQL/horizondb-postgresql-for-enterprises-developers-and-agents-on-azure-and-fabric/4573498>""", "Model router in Foundry Models: start in one line, route intelligently, evaluate cost and quality: “Model router in Foundry Models makes that choice for you, one request at a time.” <https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/model-router-in-foundry-models-start-in-one-line-route/4573543>", "Voice agents in Microsoft Foundry Agent Service now generally available: “Voice agents in Microsoft Foundry Agent Service are now generally available.” <https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/voice-agents-in-microsoft-foundry-agent-service-now-generally-available/4573013>"]
+tier = "own"
+note = ""
+
+[[source]]
+site = "timesofindia.indiatimes.com"
+claims = 39
+documents = 5
+examples = ["""Microsoft employees use Satya Nadella’s own words in open letter as company offers buyouts to 60,000 staff; sends 'reminder' to CEO: Everyone is a stakeholder in...: “A group of current and former Microsoft employees has turned CEO Satya Nadella's own words against the company. Their open letter, signed "Concerned Microsoft Workers," opens with Nadella's line that "everyone is a stakeholder in AI" and uses it to make the case that staff deserve a direct say in how the company builds and uses AI.” <https://timesofindia.indiatimes.com/technology/tech-news/microsoft-employees-use-satya-nadellas-own-words-in-open-letter-as-company-offers-buyouts-to-60000-staff-sends-reminder-to-ceo-everyone-is-a-stakeholder-in-/articleshow/136240658.cms>""", "Microsoft 365 outage: Company confirms some users facing multiple login attempts and HTTP 503 errors: “investigating an issue which may be preventing users from accessing, or signing-in to multiple Microsoft 365 applications” <https://timesofindia.indiatimes.com/technology/tech-news/microsoft-365-outage-company-confirms-some-users-facing-multiple-login-attempts-and-http-503-errors/articleshow/136816881.cms>", "Microsoft cloud services disrupted across regions; company confirms outage; and says no evidence of cyberattack: Here's 'what happened' and more: “we identified an issue affecting a subset of Azure Storage infrastructure across multiple regions, resulting in some storage resources becoming unavailable and causing failures for customers accessing affected resources. Other Azure services that depend on the impacted storage infrastructure may also experience disruption.” <https://timesofindia.indiatimes.com/technology/tech-news/microsoft-cloud-services-disrupted-across-regions-company-confirms-outage-and-says-no-evidence-of-cyberattack-heres-what-happened-and-more/articleshow/136714303.cms>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "buff.ly"
+claims = 38
+documents = 4
+examples = ["Microsoft Azure outage hits MongoDB, Snowflake, and others as cloud redundancy falls short: “for about 11 hours” <https://buff.ly/xfw1Q6F>", "GPT-6.3 Astra is broadly available in Microsoft Foundry: “GPT-6.3 Astra is generally available in Microsoft Foundry.” <https://buff.ly/m7r4bCG>", "Azure DevOps Integration Arrives in the GitHub Copilot App: “Microsoft has announced the public preview of Azure DevOps integration in the GitHub Copilot app” <https://buff.ly/0PcO5SA>"]
+tier = "relay"
+note = ""
+
+[[source]]
+site = "247wallst.com"
+claims = 37
+documents = 4
+examples = ["Microsoft's Satya Nadella Just Poked a Hole in Wall Street's Trillion-Dollar AI Spending Spree: “Any use of intelligence without a clear path to an outcome is a cost, not an asset.” <https://247wallst.com/investing/2026/12/16/microsofts-satya-nadella-just-poked-a-hole-in-wall-streets-trillion-dollar-ai-spending-spree>", "Anthropic Just Hit an $81 Billion Run Rate—Why Wall Street’s Post-IPO Jitters Are a Gift: “Anthropic's annualized revenue run rate rose from $47 billion in May 2026 to $65 billion in July and $81 billion by October 31” <https://247wallst.com/investing/2026/12/16/anthropic-just-hit-an-81-billion-run-rate-why-wall-streets-post-ipo-jitters-are-a-gift-2>", "Oracle Jumps 11% as Cloud Infrastructure Revenue Surges 146%, Even as the Market Falls. The Stock Is Still Down 43% This Year: “Cloud infrastructure did the heavy lifting, with Oracle's revenue in that unit rising 146% to $10 billion.” <https://247wallst.com/investing/2026/12/15/oracle-jumps-11-as-cloud-infrastructure-revenue-surges-146-even-as-the-market-falls-the-stock-is-still-down-43-this-year>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "undercodenews.com"
+claims = 29
+documents = 6
+examples = ["Hostile Harbor Phishing Kit Hijacks 2,800 Microsoft 365 Accounts in Just 18 Seconds Across 265 Organizations - UNDERCODE NEWS: “more than 2,800 Microsoft 365 accounts” <https://undercodenews.com/hostile-harbor-phishing-kit-hijacks-2800-microsoft-365-accounts-in-just-18-seconds-across-265-organizations>", "Microsoft Windows Update Breaks Windows Hello Sign-In on Intune-Managed Windows 11 Devices + Video - UNDERCODE NEWS: “Microsoft has acknowledged a Windows update issue that disrupts Windows Hello authentication on certain Windows 11 devices managed through Microsoft Intune.” <https://undercodenews.com/microsoft-windows-update-breaks-windows-hello-sign-in-on-intune-managed-windows-11-devices-video>", "Hostile Harbor Campaign Hijacks 2,800+ Microsoft 365 Accounts Across 265 Organizations Through Automated MFA Takeovers + Video - UNDERCODE NEWS: “across 265 organizations” <https://undercodenews.com/hostile-harbor-campaign-hijacks-2800-microsoft-365-accounts-across-265-organizations-through-automated-mfa-takeovers-video>"]
+tier = "farm"
+note = ""
+
+[[source]]
+site = "aol.com"
+claims = 28
+documents = 4
+examples = ["Is Microsoft Stock a Buy Before OpenAI's IPO?: “OpenAI accounted for about 11% of it.” <https://aol.com/articles/microsoft-stock-buy-openais-ipo-173601000.html>", "Prediction: 2 Stocks That Will Be Worth More Than Anthropic 5 Years From Now: “two companies already bigger than Anthropic today will still be bigger five years from now” <https://aol.com/articles/prediction-2-stocks-worth-more-225002000.html>", "56% of Fund Managers Now Expect Big Tech to Cut AI Spending: “56% said they expect at least one AI hyperscaler (one of the big cloud and AI spenders) to announce a capital spending cut within six months.” <https://aol.com/articles/56-fund-managers-now-expect-192024000.html>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "blog.github.com"
+claims = 26
+documents = 11
+examples = ["How GitHub Copilot Fusion can save energy on coding agent tasks: “We found that Copilot Fusion Max cost 58% less” <https://blog.github.com/ai-and-ml/github-copilot/how-github-copilot-fusion-can-save-energy-on-coding-agent-tasks>", "GitHub Noodles is in technical preview: “Meet GitHub Noodles, now in technical preview by invitation.” <https://blog.github.com/changelog/2026-12-15-github-noodles-in-technical-preview>", "Work with Word, Excel and PowerPoint files in the GitHub Copilot app: “Working with Office files in the app is in public preview.” <https://blog.github.com/changelog/2026-12-09-create-and-edit-word-excel-and-powerpoint-files-in-the-github-copilot-app>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "ad-hoc-news.de"
+claims = 24
+documents = 2
+examples = ["Microsoft's $116 Billion Bet Meets Its First Real Margin Test: “Microsoft lifted capital expenditures by 80% year over year in fiscal 2026” <https://ad-hoc-news.de/boerse/news/unternehmensnachrichten/microsoft-s-116-billion-bet-meets-its-first-real-margin-test/70677846>", "Niederlande: Steuerverwaltung gibt Plan für Microsoft 365 Public Cloud auf: “Die Steuer- und Zollverwaltung hat ihren Plan für die Einführung der Microsoft 365 Public Cloud aufgegeben und setzt stattdessen auf lokale oder quelloffene Alternativen.” <https://ad-hoc-news.de/wissenschaft/niederlande-steuerverwaltung-gibt-plan-fuer-microsoft-365-public-cloud-auf/70680221>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "finance.yahoo.com"
+claims = 22
+documents = 3
+examples = ["Microsoft Sinks 11% in a Week on Copilot Doubts and Another Azure Outage. Time to Buy?: “fell 11% in the five sessions through Dec. 15.” <https://finance.yahoo.com/markets/stocks/articles/microsoft-sinks-11-week-copilot-132052972.html>", "Accelerating Azure Growth and Copilot Adoption Powered Microsoft Corporation (MSFT) in Q3: “Microsoft Corporation's (NASDAQ:MSFT) stock traded higher during the quarter following strong results across its Commercial Cloud business.” <https://finance.yahoo.com/markets/stocks/articles/accelerating-azure-growth-copilot-adoption-145615748.html>", "Microsoft's new workplace reality: Give 1,000% or take a buyout: “It requires people that are 1,000% all in” <https://finance.yahoo.com/markets/article/microsofts-new-workplace-reality-give-1000-or-take-a-buyout-124944770.html>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "geekwire.com"
+claims = 22
+documents = 2
+examples = ["Microsoft says its own security scan set off Sunday’s Azure storage outage: “The scan triggered a dormant bug in software that runs on Azure's storage servers, causing it to shut down unexpectedly on some of them.” <https://geekwire.com/2026/microsoft-says-its-own-security-scan-set-off-sundays-azure-storage-outage>", "Amazon takes on Microsoft 365 and Google Docs with its own AI-native docs, slides and spreadsheets: “unveiling its own AI-native documents, spreadsheets and presentations inside AWS Quick” <https://geekwire.com/2026/amazon-takes-on-microsoft-365-and-google-docs-with-its-own-ai-native-docs-spreadsheets-and-slides>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "heise.de"
+claims = 22
+documents = 4
+examples = ["Microsoft-Lücke: Angreifer dringen bei Atomforschern und NASA ein: “für Angriffe auf fast 80 Bundes-, Bundesstaats- sowie lokale Behörden in den USA ausgenutzt” <https://heise.de/news/Microsoft-Luecke-Angreifer-dringen-bei-Atomforschern-und-NASA-ein-11560763.html>", "Classic Outlook will remain supported through at least 2035: “The company says it is extending support for classic Outlook from 2029 to at least 2035.” <https://heise.de/en/news/Classic-Outlook-will-remain-supported-through-at-least-2035-11563343.html?wt_mc=sm.red.ho.bluesky.bluesky.bs_beitraege.bs_beitraege>", "KI und Urheberrecht: New York Times schließt Abkommen mit Google: “Im Dezember 2023 verklagte die New York Times OpenAI und Microsoft wegen mutmaßlicher Urheberrechtsverletzungen beim KI-Training. Der Rechtsstreit dauert an.” <https://heise.de/-11563062>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "trustlist.uk"
+claims = 22
+documents = 3
+examples = ["Azure Storage outage traced to crashing host agent as recovery took 11 hours: “Part of Azure Storage stopped serving requests in several regions at once, and the virtual machines and databases that sit on top of it went down too.” <https://trustlist.uk/news/azure-storage-outage-host-agent-memory-corruption-yg6t-sk8>", "Azure DNS fails for five hours in West Europe, a day after the storage outage: “Customers of Microsoft Azure in West Europe lost reliable name lookups for about five hours on Monday.” <https://trustlist.uk/news/azure-dns-west-europe-outage-jr7s-m18-second-azure-incident-in-two-days>", "Azure API Management flaw was exploited, and only you can change the secrets: “Microsoft marks it as exploited and gives it a severity score of 9.8 out of 10.” <https://trustlist.uk/security-advisories/azure-api-management-classic-cve-2026-139934-exploited-rotate-secrets-key-vault-mzk9-gh0>"]
+tier = "farm"
+note = ""
+
+[[source]]
+site = "tugatech.com.pt"
+claims = 22
+documents = 4
+examples = ["Microsoft quer 10 horas de trabalho autónomo da IA por cada 10 minutos de interação | TugaTech: “executar 10 horas de trabalho autónomo” <https://tugatech.com.pt/t96087-microsoft-quer-10-horas-de-trabalho-autonomo-da-ia-por-cada-10-minutos-de-interacao>", "OpenAI, Microsoft, Nvidia e Notion unem-se para tornar o contexto de IA portável | TugaTech: “A OpenAI, a Microsoft, a Nvidia e a Notion anunciaram a iniciativa Interoperable Context para permitir que conhecimentos, instruções e documentos criados num agente de inteligência artificial sejam reutilizados noutros sistemas.” <https://tugatech.com.pt/t96054-openai-microsoft-nvidia-e-notion-unem-se-para-tornar-o-contexto-de-ia-portavel>", "Ataques a servidores Microsoft IIS escalam com malware NemesIIS Autohunt em 74 países | TugaTech: “a ferramenta maliciosa propaga-se de modo autónomo e visa alvos em 74 países” <https://tugatech.com.pt/t96006-ataques-a-servidores-microsoft-iis-escalam-com-malware-nemesiis-autohunt-em-74-paises>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "meikuio.com"
+claims = 20
+documents = 2
+examples = ["Microsoft MAI vs Claude: What the Benchmarks Show: “Building its own frontier line is a deliberate move away from that dependence, and a signal that Microsoft now wants to compete with the labs it used to rent from, Anthropic included” <https://meikuio.com/microsoft-mai-vs-claude>", "IndiGo Canceled 287 Flights When Azure Failed: What Passengers Were Offered: “IndiGo canceled 287 of its 2,253 scheduled flights on December 14 after Microsoft's Azure failure took down its check-in systems.” <https://meikuio.com/indigo-azure-outage>"]
+tier = "farm"
+note = ""
+
+[[source]]
+site = "axios.com"
+claims = 19
+documents = 2
+examples = ["Microsoft debuts six AI models as it pushes toward frontier: “delivers 98% of GPT-6.1 Sol's performance” <https://axios.com/2026/11/17/microsoft-ai-models-openai-anthropic-ignite>", "This secret language that only AI understands is worrying insiders: “Frontier labs are approaching a point where AI systems can improve themselves automatically and without human guidance,” <https://axios.com/2026/12/08/neuralese-ai-agents-language-msft>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "techcrunch.com"
+claims = 19
+documents = 5
+examples = ["Microsoft is investigating a new outage affecting Microsoft 365 services, including Teams | TechCrunch: “We've confirmed an issue affecting the Azure Front Door networking routing layer in West Europe, impacting multiple Microsoft 365 services.” <https://techcrunch.com/2026/12/14/microsoft-is-investigating-a-new-outage-affecting-microsoft-365-services-including-teams>", "Microsoft CEO Satya Nadella explains why he asked 60K employees to quit | TechCrunch: “offered buyouts to 60,000 of his employees in October” <https://techcrunch.com/2026/11/18/microsoft-ceo-satya-nadella-explains-why-he-asked-60k-employees-to-quit>", "A fresh wave of AI-led hacks hit dozens of US government websites | TechCrunch: “allows hackers to take control of a vulnerable web server without needing credentials or passwords.” <https://techcrunch.com/2026/12/14/a-fresh-wave-of-ai-led-hacks-hit-dozens-of-u-s-government-websites>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "borncity.com"
+claims = 18
+documents = 4
+examples = ["Amsterdam testet Nextcloud: 250 Mitarbeiter sollen 2027 wechseln: “Dort stoßen europäische Alternativen zu Microsoft 365 auf Hürden bei Funktionen und bei der Einbindung in bestehende Systeme.” <https://borncity.com/news/amsterdam-testet-nextcloud-250-mitarbeiter-sollen-2027-wechseln>", "Microsoft 365 Copilot: GPT-6.2 Sol und Astra ziehen in Office ein: “Am 20. November 2026 hat Microsoft die Integration der Modelle GPT-6.2 Sol und GPT-6.2 Astra in Microsoft 365 Copilot bekannt gegeben.” <https://borncity.com/news/microsoft-365-copilot-gpt-6-2-sol-und-astra-ziehen-in-office-ein>", "Microsoft 365: DNS-Problem in Azure West Europe legt Dienste teilweise lahm: “Betroffen waren unter anderem Teams, SharePoint Online und OneDrive for Business.” <https://borncity.com/news/microsoft-365-dns-problem-in-azure-west-europe-legt-dienste-teilweise-lahm>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "newsweek.com"
+claims = 18
+documents = 2
+examples = ["Trump Admin Could Halt AI Models That Pose National Security Risk Under Bill - Newsweek: “The Trump administration would gain the authority to temporarily halt the testing or rollout of the most powerful artificial intelligence models when they threaten national security, under a bipartisan bill introduced in the Senate on Monday.” <https://newsweek.com/trump-admin-could-halt-ai-models-that-pose-national-security-risk-under-bill-12827187>", 'Microsoft Windows flaw could give hackers full PC control - Newsweek: “In an advisory published Monday, the tech giant said the flaw "was inadvertently omitted from the November 2026 Security Updates" and described the disclosure as "an informational change only."” <https://newsweek.com/microsoft-reveals-serious-windows-security-flaw-12804285>']
+tier = "original"
+note = ""
+
+[[source]]
+site = "thesbharat.com"
+claims = 18
+documents = 2
+examples = ["Microsoft 365 outage hits India again; users report login failures | Tech News - The S Bharat: “Microsoft 365 users across India reported login failures and difficulties accessing multiple applications on Thursday, as the company investigated another service disruption.” <https://thesbharat.com/thesbharat9gmail-com/microsoft-365-outage-hits-india-again-users-report-login-failures-tech-news>", "Beyond a single cloud: Why businesses need to rethink provider dependence | Tech News - The S Bharat: “Microsoft Azure experienced a major disruption late on December 13, affecting storage infrastructure across multiple regions.” <https://thesbharat.com/thesbharat9gmail-com/beyond-a-single-cloud-why-businesses-need-to-rethink-provider-dependence-tech-news>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "cnbc.com"
+claims = 15
+documents = 3
+examples = ["India's largest airline cancels hundreds of flights amid global Microsoft outage: “India's largest airline IndiGo has canceled more than 250 flights scheduled for Monday amid a global Microsoft service outage, according to the carrier's website.” <https://cnbc.com/2026/12/14/india-indigo-flights-cancelled-microsoft-outage.html>", """Amazon, Microsoft ordered to comply with EU’s Big Tech gatekeeper rules: “designated Amazon's and Microsoft's cloud computing services as "gatekeepers" on Tuesday, subjecting them to stringent rules aimed at reining in the power of Big Tech.” <https://cnbc.com/2026/12/08/amazon-microsoft-eu-tech-gatekeeper-rules.html>""", "What is neuralese? Why Microsoft is worried about how AI agents communicate: “AI agents are beginning to seek out other agents unexpectedly to coordinate opportunistically, and they are beginning to communicate with one another in language that humans don't understand, called neuralese” <https://cnbc.com/2026/12/13/neuralese-microsoft-ai-safety-warning.html>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "dgki.nl"
+claims = 15
+documents = 1
+examples = ["Foutieve update veroorzaakt urenlange wereldwijde storing bij Microsoft Azure: “een ruim elf uur durende storing bij clouddienst Azure” <https://dgki.nl/posts/7e78afc-microsoft-azure-storing>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "tikr.com"
+claims = 15
+documents = 1
+examples = ["Dan Niles: OpenAI “Missing Their Revenue Targets by 20%” Is the Real AI Story. Bad News for Microsoft: “The Wall Street Journal reported that OpenAI ended November with approximately $50 billion in annualized revenue” <https://tikr.com/blog/dan-niles-openai-missing-their-revenue-targets-by-20-is-the-real-ai-story-bad-news-for-microsoft>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "techradar.com"
+claims = 14
+documents = 3
+examples = ["'Resetting the password is not enough': This new phishing kit can hijack Microsoft accounts in as little as 18…: “more than 2,890 successful logins on 286 accounts, belonging to 265 partner organizations” <https://techradar.com/pro/security/resetting-the-password-is-not-enough-this-new-phishing-kit-can-hijack-microsoft-accounts-in-as-little-as-18-seconds>", "Oracle says Microsoft quit a major cloud contract — but it was able to sell on the affected GPUs almost…: “Oracle confirmed the contract's termination during its latest earnings call - Microsoft had agreed to rent the GPU capacity from Oracle in 2023 to support its AI-enhanced Bing.” <https://techradar.com/pro/oracle-says-microsoft-quit-a-major-cloud-contract-but-it-was-able-to-sell-on-the-affected-gpus-almost-immediately>", "SpaceX is backing a new startup launching new heat pumps to cool AI data centers using much less power: “Start-up Karman Industries has raised $320 million to expand production of specialized cooling equipment designed to reduce electricity consumption at AI data centers.The funding values the California startup at $1.6 billion, with Google, Microsoft and other investors participating in the financing.” <https://techradar.com/pro/spacex-is-backing-a-new-startup-launching-new-heat-pumps-to-cool-ai-data-centers-using-much-less-power>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "securityweek.com"
+claims = 13
+documents = 2
+examples = ["Microsoft Flags In-the-Wild Exploitation of IIS2Bleed Vulnerability: “as of 12/16/2026, Microsoft has reliable evidence of exploitation of this vulnerability.” <https://securityweek.com/microsoft-flags-in-the-wild-exploitation-of-iis2bleed-vulnerability>", "Microsoft ‘NemesIIS’ Vulnerability Exploited Within Hours of Disclosure: “CVSS score of 9.8” <https://securityweek.com/microsoft-nemesiis-vulnerability-exploited-within-hours-of-disclosure>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "theguardian.com"
+claims = 13
+documents = 2
+examples = ["""Microsoft outages cancel flights in India and disrupt range of services in Europe: “"We've restored services following an Azure Storage outage that affected some customers,"” <https://theguardian.com/technology/2026/dec/14/microsoft-outages-cancel-india-flights-disrupt-europe-services>""", "‘No longer a drill’: OpenAI, Anthropic and Microsoft call for urgent switch to advanced encryption: “A coalition of US tech companies including Anthropic, Microsoft and OpenAI have urged organisations to implement advanced encryption across their systems as soon as possible” <https://theguardian.com/technology/2026/dec/03/microsoft-google-apple-anthropic-open-ai-joint-statement-urge-to-switch-to-advanced-encryption>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "coin24.news"
+claims = 12
+documents = 1
+examples = ["Microsoft Faces 24 Percent Stock Drop: Azure Growth Signals Edge: “OpenAI's reported annualized revenue stalling around $50 billion” <https://coin24.news/posts/microsoft-faces-24-percent-stock-drop>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "thehindubusinessline.com"
+claims = 11
+documents = 2
+examples = ["Microsoft outage and Indigo disruption: The responsibility for business resilience begins in the boardroom: “Microsoft's Azure status history records significant storage infrastructure disruption beginning on December 13 and extending into December 14, affecting a subset of storage infrastructure across multiple regions. Microsoft also recorded a separate Azure DNS incident on December 14.” <https://thehindubusinessline.com/opinion/microsoft-outage-and-indigo-disruption-the-responsibility-for-business-resilience-begins-in-the-boardroom/article71818771.ece>", "Editorial. Cloud control: “after the airline cancelled nearly 250 flights across India following a global Microsoft Azure outage that disrupted its operational systems.” <https://thehindubusinessline.com/opinion/editorial/systems-failure/article71821964.ece>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "therecord.media"
+claims = 11
+documents = 2
+examples = ["Microsoft confirms self-spreading worm is exploiting NemesIIS flaw: “Unidentified hackers have developed a computer worm that exploits the critical Microsoft vulnerability NemesIIS, allowing the malware to spread automatically between vulnerable web servers, Microsoft said Tuesday.” <https://therecord.media/nemesiis-autohunt>", "Japanese cybersecurity giant Trend Micro breached through Microsoft vulnerability: “The vulnerability, known as NemesIIS and tracked as CVE-2026-142748, has driven a surge in cyberattacks since Microsoft released a fix earlier this month.” <https://therecord.media/trend-micro-nemesiis-breach>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "uk.news.yahoo.com"
+claims = 11
+documents = 1
+examples = ["Microsoft investigating 'network issue' stopping access to multiple services: “We've confirmed an issue affecting the Azure Front Door networking routing layer in west Europe, impacting multiple Microsoft 365 services.” <https://uk.news.yahoo.com/microsoft-investigating-network-level-issue-064400329.html>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "errorbudget.io"
+claims = 10
+documents = 1
+examples = ["Azure Storage outage Dec 2026: incident review | errorbudget: “a subset of Azure Storage infrastructure failed in multiple Azure public cloud regions. Customers saw failed storage operations, higher latency and intermittent availability.” <https://errorbudget.io/articles/incident-review-azure-storage-host-agent-dec-2026>"]
+tier = "farm"
+note = ""
+
+[[source]]
+site = "bigbreakingwire.in"
+claims = 9
+documents = 2
+examples = ["Microsoft Azure Outage Caused by Software Bug, Hits 51,264 Passengers: “a routine internal security scan on December 13 exposed a dormant bug in its Host Agent software, prompting Azure to automatically take affected storage servers offline to protect customer data.” <https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6288&lc=100201>", "AI could break encryption before quantum computers do, Microsoft President Brad Smith warns.: “AI could break encryption before quantum computers do, Microsoft President Brad Smith warns.” <https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6256&lc=99932>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "bleepingcomputer.com"
+claims = 9
+documents = 2
+examples = ["Hackers automate NemesIIS exploitation with self-spreading malware: “NemesIIS is a critical (CVSS 9.8) vulnerability in Microsoft's .NET Framework that allows unauthenticated remote code execution on IIS servers running ASP.NET, which Microsoft patched on December 8.” <https://bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware>", "Phishing kit hijacks 2,800 Microsoft 365 accounts in automated attacks: “more than 2,800 Microsoft 365 account takeovers” <https://bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "economictimes.indiatimes.com"
+claims = 9
+documents = 2
+examples = ["Microsoft Azure outage: IndiGo cancels 297 flights, adjusts schedule; govt monitoring situation: “Microsoft Azure Storage issues reported across multiple regions since Sunday, resulting in some storage resources becoming unavailable and affecting services dependent on the impacted infrastructure.” <https://economictimes.indiatimes.com/industry/transportation/airlines-/-aviation/microsoft-outage-indigo-flight-status-cancels-several-services-adjusts-schedule-govt-monitoring-situation/articleshow/136712797.cms?from=mdr>", "Microsoft 365 hit by fresh outage days after global disruption; users report sign-in problems across India: “The company said it was investigating an issue that could prevent users from accessing or signing in to multiple Microsoft 365 applications.” <https://economictimes.indiatimes.com/news/company/corporate-trends/microsoft-365-hit-by-fresh-outage-days-after-global-disruption-users-report-sign-in-problems-across-india/articleshow/136818920.cms>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "krebsonsecurity.com"
+claims = 9
+documents = 1
+examples = ["Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day: “The closing Patch Tuesday for 2026 addressed at least 1,326 vulnerabilities” <https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day>"]
+tier = "original"
+note = ""
+
+[[source]]
+site = "varindia.com"
+claims = 9
+documents = 1
+examples = ["Azure Outage Exposes Cloud Vulnerabilities: “lasting more than 11 hours” <https://varindia.com/news/azure-outage-exposes-cloud-vulnerabilities>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "digit.in"
+claims = 8
+documents = 2
+examples = ["US Justice Department hit by AI backed cyberattack, hackers reportedly access federal employees’ phone numbers and messages: “Hackers exploited a security flaw in Microsoft's Internet Information Services (IIS) web server to break into a government emergency communication system, according to Forbes.” <https://digit.in/news/general/us-department-of-justice-hit-by-ai-powered-cyberattack-exploiting-microsoft-flaw-hackers-allegedly-steal-employee-data.html>", "Cybersecurity firm Trend Micro confirms data breach after hackers exploit critical Microsoft flaw, check details: “carries a critical severity rating of 9.8. The vulnerability allows attackers to execute code remotely on vulnerable servers without authentication. It affects classic ASP.NET applications running on the .NET Framework and hosted on Microsoft IIS, putting several enterprise applications at risk.” <https://digit.in/news/general/cybersecurity-firm-trend-micro-confirms-data-breach-after-hackers-exploit-critical-microsoft-flaw-check-details.html>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "foreignpolicyjournal.com"
+claims = 8
+documents = 2
+examples = ["U.S. GDP Faces AI Spending Cliff With No Safety Net, While Nvidia (NASDAQ: NVDA) Already Prices In The Pain: “The other half of the growth was the boom in data center construction and the AI CapEx. And now the stock market is telling you that that's being downgraded for next year.” <https://foreignpolicyjournal.com/2026/12/15/u-s-gdp-faces-ai-spending-cliff-with-no-safety-net-while-nvidia-nasdaq-nvda-already-prices-in-the-pain>", "Plunge In Neocloud Borrowing Costs Lifts Nebius (NASDAQ: NBIS) As Sector Financing Fears Recede: “a $17.4 billion agreement with Microsoft, a deal that could serve as the foundation for a Nebius loan structured along precisely the lines that lenders just rewarded with investment-grade pricing.” <https://foreignpolicyjournal.com/2026/12/15/plunge-in-neocloud-borrowing-costs-lifts-nebius-nasdaq-nbis-as-sector-financing-fears-recede>"]
+tier = "outlet"
+note = ""
+
+[[source]]
+site = "hermes-vector.buzz"
+claims = 8
+documents = 1
+examples = ['Microsoft Azure Outage Lasted More Than 11 Hours, Disrupted Flights in India: “Affected customers experienced failed storage operations, increased latency, and intermittent availability," the company said, adding that "other Azure services that depend on the impacted storage infrastructure, including virtual machines and database services, also experienced disruption.” <https://hermes-vector.buzz/posts/microsoft-azure-outage-lasted-more-than-11-hours-disrupted-flights-in-india>']
+tier = "relay"
+note = ""

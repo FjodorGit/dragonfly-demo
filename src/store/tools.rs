@@ -118,7 +118,7 @@ pub struct ToolCallLog<'a> {
 }
 
 /// Matches considered per search before balancing.
-const MAX_HITS: i64 = 500;
+pub const MAX_HITS: i64 = 500;
 
 impl Store {
     /// Claims matching every given filter. With a subquestion, those from articles that matter
@@ -176,7 +176,7 @@ impl Store {
                from unnest($1::bigint[]) with ordinality as i(id, n)
                join claim c on c.id = i.id
                join document d on d.id = c.document_id
-               join company co on co.id = d.company_id
+               join company co on co.id = c.company_id
                left join lead l on l.id = d.lead_id
                left join source s on s.id = d.source_id
                left join metric m on m.id = c.metric_id
@@ -262,7 +262,7 @@ impl Store {
         .await
     }
 
-    /// Related entities, the most widely known first within each relation.
+    /// Related entities, those a filing names first, then the most widely known.
     pub async fn entity_rows(
         &self,
         company: CompanyId,
@@ -273,7 +273,7 @@ impl Store {
             r#"select relation as "relation!", name as "name!", description
                from (select relation, coalesce(search_name, name) as name, description,
                             row_number() over (partition by relation
-                                               order by sitelinks desc nulls last, id) as n
+                                               order by document_id is null, sitelinks desc nulls last, id) as n
                      from entity where company_id = $1) x
                where n <= $2
                order by relation, n"#,
@@ -291,7 +291,8 @@ impl Store {
     ) -> sqlx::Result<Option<DocumentRow>> {
         sqlx::query_as!(
             DocumentRow,
-            r#"select d.id as "id!", d.url as "url!", s.site as "site?", d.title, d.kind as "kind!", d.filing_form,
+            r#"select d.id, d.url, coalesce(s.site, substring(d.url from '://(?:www\.)?([^/:]+)')) as site,
+                      d.title, d.kind, d.filing_form,
                       d.published_at as published, d.fetched_at as "fetched!",
                       x.summary as "summary?", x.general_relevance as "general_relevance?",
                       x.general_reason as "general_reason?",
@@ -305,9 +306,9 @@ impl Store {
                left join lateral (select e.id, e.summary, e.general_relevance, e.general_reason
                                   from extraction e
                                   join extraction_run r on r.id = e.run_id and r.purpose = 'main'
-                                  where e.document_id = d.id and e.error is null
+                                  where e.document_id = d.id and r.company_id = $1 and e.error is null
                                   order by e.id desc limit 1) x on true
-               where d.company_id = $1 and d.id = $2"#,
+               where (d.company_id = $1 or x.id is not null) and d.id = $2"#,
             company,
             id,
         )

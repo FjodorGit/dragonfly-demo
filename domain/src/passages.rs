@@ -114,7 +114,7 @@ impl Selection {
 }
 
 pub fn select(doc: Doc<'_>, text: &str, names: &[&str]) -> Selection {
-    let named = || named(text, names);
+    let long = || text.len() > MAX_CHARS && text.chars().count() > MAX_CHARS;
     match doc {
         Doc::Filing { form, .. } if STRUCTURED_FORMS.contains(&base_form(form)) => Selection {
             method: Method::Structured,
@@ -127,32 +127,16 @@ pub fn select(doc: Doc<'_>, text: &str, names: &[&str]) -> Selection {
                 method: Method::Sections,
                 spans,
             },
-            None => match named() {
-                Some(spans) if text.len() > MAX_CHARS => Selection {
-                    method: Method::Named,
-                    spans,
-                },
-                _ => whole(text),
-            },
+            None if long() => named(text, names).unwrap_or_else(|| whole(text)),
+            None => whole(text),
         },
         Doc::Filing {
             own: false, filer, ..
-        } => match named_excluding(text, names, filer) {
-            Some(spans) => Selection {
-                method: Method::Named,
-                spans,
-            },
-            None => no_mention(),
-        },
+        } => named_excluding(text, names, filer).unwrap_or_else(no_mention),
         Doc::Post => whole(text),
-        Doc::Article => match named() {
-            None => no_mention(),
-            Some(spans) if text.len() > MAX_CHARS => Selection {
-                method: Method::Named,
-                spans,
-            },
-            Some(_) => whole(text),
-        },
+        Doc::Article if long() => named(text, names).unwrap_or_else(no_mention),
+        Doc::Article if mentions(text, names) => whole(text),
+        Doc::Article => no_mention(),
     }
 }
 
@@ -201,7 +185,7 @@ pub fn names_in(paragraph: &str, name: &str) -> bool {
 }
 
 /// Like `named`, without the names of whoever filed the document.
-fn named_excluding(text: &str, names: &[&str], filer: Option<&str>) -> Option<Vec<Range<usize>>> {
+fn named_excluding(text: &str, names: &[&str], filer: Option<&str>) -> Option<Selection> {
     let filer = filer.unwrap_or_default().to_lowercase();
     let names: Vec<&str> = names
         .iter()
@@ -211,20 +195,19 @@ fn named_excluding(text: &str, names: &[&str], filer: Option<&str>) -> Option<Ve
     named(text, &names)
 }
 
-/// Paragraphs naming something, with their neighbours and the lede, capped at MAX_CHARS.
-/// None when nothing is named.
-fn named(text: &str, names: &[&str]) -> Option<Vec<Range<usize>>> {
-    // A name without a capital is a generic class ("software"), not a name.
-    let names: Vec<&str> = names
+fn mentions(text: &str, names: &[&str]) -> bool {
+    names
         .iter()
-        .copied()
-        .filter(|n| n.chars().any(char::is_uppercase))
-        .collect();
+        .any(|n| n.chars().any(char::is_uppercase) && names_in(text, n))
+}
+
+/// Paragraphs naming something, with their neighbours and the lede, capped at MAX_CHARS.
+fn named(text: &str, names: &[&str]) -> Option<Selection> {
     let paras = paragraphs(text);
     let hits: Vec<usize> = paras
         .iter()
         .enumerate()
-        .filter(|(_, p)| names.iter().any(|n| names_in(&text[(*p).clone()], n)))
+        .filter(|(_, p)| mentions(&text[(*p).clone()], names))
         .map(|(i, _)| i)
         .collect();
     if hits.is_empty() {
@@ -244,28 +227,44 @@ fn named(text: &str, names: &[&str]) -> Option<Vec<Range<usize>>> {
         }
     }
     let mut spans: Vec<Range<usize>> = Vec::new();
-    let mut total = 0;
-    for (i, p) in paras.iter().enumerate() {
+    let mut left = MAX_CHARS;
+    for (i, p) in paras.into_iter().enumerate() {
         if !keep[i] {
             continue;
         }
-        total += p.len();
-        if total > MAX_CHARS {
+        let last = spans.last_mut().filter(|_| i > 0 && keep[i - 1]);
+        let start = last.as_ref().map_or(p.start, |s| s.end);
+        let slice = &text[start..p.end];
+        let end = slice
+            .char_indices()
+            .nth(left)
+            .map_or(p.end, |(n, _)| start + n);
+        match last {
+            Some(s) => s.end = end,
+            None => spans.push(start..end),
+        }
+        left -= text[start..end].chars().count();
+        if left == 0 {
             break;
         }
-        match spans.last_mut() {
-            Some(last) if i > 0 && keep[i - 1] => last.end = p.end,
-            _ => spans.push(p.clone()),
-        }
     }
-    Some(spans)
+    Some(Selection {
+        method: Method::Named,
+        spans,
+    })
 }
 
 /// "Item 7. Management's Discussion" -> ("7", "Management's Discussion"); "Item 2.02 Results"
 /// -> ("2.02", "Results"). A heading needs a title, so bare page headers ("Item 1") are not one.
 pub fn item_heading(line: &str) -> Option<(String, &str)> {
+    let (id, title) = item_prefix(line)?;
+    (title.chars().filter(|c| c.is_alphabetic()).count() >= 3).then_some((id, title))
+}
+
+/// Annual reports can put the title on the following line.
+pub fn item_prefix(line: &str) -> Option<(String, &str)> {
     let line = line.trim();
-    if line.len() > MAX_HEADING_CHARS || !line.get(..4)?.eq_ignore_ascii_case("item") {
+    if !line.get(..4)?.eq_ignore_ascii_case("item") || line.chars().count() > MAX_HEADING_CHARS {
         return None;
     }
     let rest = line[4..].trim_start();
@@ -277,9 +276,10 @@ pub fn item_heading(line: &str) -> Option<(String, &str)> {
     }
     let mut id = rest[..digits].to_string();
     let mut rest = &rest[digits..];
-    let sub = rest
-        .strip_prefix('.')
-        .filter(|r| r.len() >= 2 && r[..2].chars().all(|c| c.is_ascii_digit()));
+    let sub = rest.strip_prefix('.').filter(|r| {
+        r.get(..2)
+            .is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))
+    });
     if let Some(r) = sub {
         id.push('.');
         id.push_str(&r[..2]);
@@ -299,7 +299,7 @@ pub fn item_heading(line: &str) -> Option<(String, &str)> {
             c.is_whitespace() || matches!(c, '.' | ':' | '-' | '–' | '—' | '|')
         })
         .trim();
-    (title.chars().filter(|c| c.is_alphabetic()).count() >= 3).then_some((id, title))
+    Some((id, title))
 }
 
 /// The sections that carry news in each periodic form, by item id.
@@ -592,7 +592,21 @@ mod tests {
     }
 
     #[test]
+    fn multibyte_passages_count_characters_and_never_cut_a_codepoint() {
+        let mut text = format!("Azure {}", "ü".repeat(MAX_CHARS - 6));
+        assert_eq!(select(Doc::Article, &text, NAMES).method, Method::Whole);
+        text.push('€');
+        let selected = select(Doc::Article, &text, NAMES);
+        assert_eq!(selected.chars(&text), MAX_CHARS);
+        assert!(selected.render(&text).starts_with("Azure "));
+    }
+
+    #[test]
     fn item_headings() {
+        assert_eq!(
+            item_heading("Item 7.—Discussion"),
+            Some(("7".into(), "Discussion"))
+        );
         assert_eq!(
             item_heading("Item 2.02 Results of Operations"),
             Some(("2.02".into(), "Results of Operations"))

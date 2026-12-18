@@ -46,12 +46,20 @@ pub async fn compare(store: &Store, runs: &[ExtractionRunId]) -> Result<String> 
             scores: store.run_scores(*id).await?,
         });
     }
+    let Some(first) = loaded.first() else {
+        anyhow::bail!("provide at least one extraction run");
+    };
+    let company = first.info.company_id;
+    anyhow::ensure!(
+        loaded.iter().all(|r| r.info.company_id == company),
+        "cannot compare runs for different companies"
+    );
     let doc_ids: BTreeSet<i64> = loaded
         .iter()
         .flat_map(|r| r.readings.iter().map(|x| x.document))
         .collect();
     let docs = store
-        .documents_brief(&doc_ids.into_iter().collect::<Vec<_>>())
+        .documents_brief(company, &doc_ids.into_iter().collect::<Vec<_>>())
         .await?;
 
     let mut h = String::new();

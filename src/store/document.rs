@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use domain::entity::Relation;
-use domain::filing_profile::FilingEntity;
+use domain::filing_profile::{FilingEntity, Note};
 use domain::plan::Known;
 
 use super::{CompanyId, Store};
@@ -49,8 +49,8 @@ impl Store {
         }
     }
 
-    /// Adds entities named in a document. An entity already known keeps its origin and
-    /// data; only a missing quote, source or description is filled in.
+    /// Adds entities named in a document. The filing is the better source: an entity already
+    /// known, from Wikidata or a model, takes its quote, source and detail, and keeps its origin.
     pub async fn add_filing_entities(
         &self,
         company: CompanyId,
@@ -64,9 +64,9 @@ impl Store {
                 r#"insert into entity (company_id, name, relation, description, quote, document_id, origin)
                  values ($1, $2, $3, $4, $5, $6, 'filing')
                  on conflict (company_id, relation, name) do update set
-                     quote = coalesce(entity.quote, excluded.quote),
-                     document_id = coalesce(entity.document_id, excluded.document_id),
-                     description = coalesce(entity.description, excluded.description)
+                     quote = excluded.quote,
+                     document_id = excluded.document_id,
+                     description = coalesce(excluded.description, entity.description)
                  returning (xmax = 0) as "inserted!""#,
                 company,
                 e.name,
@@ -81,6 +81,34 @@ impl Store {
         }
         tx.commit().await?;
         Ok(added)
+    }
+
+    /// Replaces what an earlier report said with what this one says, in its order.
+    pub async fn replace_business_notes(
+        &self,
+        company: CompanyId,
+        document: DocumentId,
+        notes: &[Note],
+    ) -> sqlx::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("delete from business_note where company_id = $1", company)
+            .execute(&mut *tx)
+            .await?;
+        for (position, n) in notes.iter().enumerate() {
+            sqlx::query!(
+                "insert into business_note (company_id, document_id, kind, subject, quote, position)
+                 values ($1, $2, $3, $4, $5, $6)",
+                company,
+                document,
+                n.kind.as_str(),
+                n.subject,
+                n.quote,
+                position as i32,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await
     }
 
     /// Executives and board members already stored, for matching people by name.
@@ -247,14 +275,14 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn filing_entities_fill_gaps_but_keep_origin(pool: PgPool) {
+    async fn filing_entities_override_wikidata_but_keep_origin(pool: PgPool) {
         let store = Store::from_pool(pool.clone());
         let company =
             sqlx::query_scalar::<_, i64>("insert into company (name) values ('X') returning id")
                 .fetch_one(&pool)
                 .await
                 .unwrap();
-        sqlx::query("insert into entity (company_id, name, relation, origin) values ($1, 'Azure', 'product', 'wikidata')")
+        sqlx::query("insert into entity (company_id, name, relation, description, quote, origin) values ($1, 'Azure', 'product', 'cloud platform', 'Azure!', 'wikidata')")
             .bind(company)
             .execute(&pool)
             .await
@@ -273,8 +301,8 @@ mod tests {
                 .unwrap(),
             1
         );
-        let rows = sqlx::query_as::<_, (String, String, Option<String>)>(
-            "select name, origin, quote from entity order by name",
+        let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>)>(
+            "select name, origin, quote, description from entity order by name",
         )
         .fetch_all(&pool)
         .await
@@ -284,7 +312,8 @@ mod tests {
             (
                 "Azure".into(),
                 "wikidata".into(),
-                Some("Azure is ours".into())
+                Some("Azure is ours".into()),
+                Some("Intelligent Cloud".into())
             )
         );
         assert_eq!(rows[1].1, "filing");

@@ -1,6 +1,7 @@
 //! OpenAI Responses API with strict JSON-schema output, in one call or several with tools.
 //! No streaming.
 
+use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -55,7 +56,11 @@ impl ModelError {
         match self {
             ModelError::Status { status, body } => {
                 matches!(status.as_u16(), 401 | 403)
-                    || (status.as_u16() == 400 && body.contains("\"param\": \"model\""))
+                    || (matches!(status.as_u16(), 400 | 404)
+                        && serde_json::from_str::<Value>(body).is_ok_and(|v| {
+                            v["error"]["param"] == "model"
+                                || v["error"]["code"] == "model_not_found"
+                        }))
                     || OUT_OF_CREDIT.iter().any(|c| body.contains(c))
             }
             ModelError::Schema(_) => true,
@@ -72,6 +77,7 @@ pub struct Usage {
 
 /// One call, kept whole for the `model_call` log whether or not it succeeded.
 pub struct Call<T> {
+    pub started_at: DateTime<Utc>,
     pub model: String,
     pub request: Value,
     pub response: Option<Value>,
@@ -107,54 +113,54 @@ impl OpenAi {
     }
 
     pub async fn structured<T: DeserializeOwned>(&self, request: &Request<'_>) -> Call<T> {
-        let body = request_body(request);
-        let mut call = Call {
-            model: request.model.to_string(),
-            request: body.clone(),
-            response: None,
-            usage: Usage::default(),
-            result: Err(ModelError::Parse("no response".into())),
-        };
-
-        let violations = strict_violations(&request.schema.schema);
-        if !violations.is_empty() {
-            call.result = Err(ModelError::Schema(violations.join("; ")));
-            return call;
-        }
-
-        let (status, text) = match self.send(&body).await {
-            Ok(r) => r,
-            Err(e) => {
-                call.result = Err(ModelError::Request(e));
-                return call;
-            }
-        };
-
-        let json = serde_json::from_str::<Value>(&text).ok();
-        if !status.is_success() {
-            call.response = json;
-            call.result = Err(ModelError::Status {
-                status,
-                body: text.chars().take(2000).collect(),
-            });
-            return call;
-        }
-        let Some(json) = json else {
-            call.result = Err(ModelError::Parse("response body is not JSON".into()));
-            return call;
-        };
-        if let Some(m) = json.get("model").and_then(Value::as_str) {
-            call.model = m.to_string();
-        }
-        let (usage, result) = parse_response(&json);
-        call.usage = usage;
-        call.result = result;
-        call.response = Some(json);
-        call
+        self.call(request_body(request), output).await
     }
-}
 
-impl OpenAi {
+    /// One conversation turn, which can return tool calls instead of final output.
+    pub async fn respond(&self, body: Value) -> Call<Value> {
+        self.call(body, |v| failure(v).map_or_else(|| Ok(v.clone()), Err))
+            .await
+    }
+
+    async fn call<T>(&self, request: Value, parse: fn(&Value) -> Result<T, ModelError>) -> Call<T> {
+        let started_at = Utc::now();
+        let mut response = None;
+        let result = async {
+            let violations = strict_violations(&request["text"]["format"]["schema"]);
+            if !violations.is_empty() {
+                return Err(ModelError::Schema(violations.join("; ")));
+            }
+            let (status, text) = self.send(&request).await?;
+            response = serde_json::from_str::<Value>(&text).ok();
+            if !status.is_success() {
+                return Err(ModelError::Status {
+                    status,
+                    body: text.chars().take(2000).collect(),
+                });
+            }
+            let json = response
+                .as_ref()
+                .ok_or_else(|| ModelError::Parse("response body is not JSON".into()))?;
+            parse(json)
+        }
+        .await;
+        let model = response
+            .as_ref()
+            .and_then(|v| v["model"].as_str())
+            .or_else(|| request["model"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let usage = response.as_ref().map(usage).unwrap_or_default();
+        Call {
+            started_at,
+            model,
+            request,
+            response,
+            usage,
+            result,
+        }
+    }
+
     /// Posts a body, retrying rate limits and server errors with growing waits.
     async fn send(&self, body: &Value) -> Result<(reqwest::StatusCode, String), reqwest::Error> {
         let mut attempt = 0;
@@ -186,39 +192,6 @@ impl OpenAi {
             return Ok((status, text));
         }
     }
-
-    /// One turn of a conversation the caller builds itself (tools, earlier output items): the
-    /// whole response body, for the caller to read output items from.
-    pub async fn respond(&self, body: &Value) -> (Option<Value>, Usage, Result<Value, ModelError>) {
-        let (status, text) = match self.send(body).await {
-            Ok(r) => r,
-            Err(e) => return (None, Usage::default(), Err(ModelError::Request(e))),
-        };
-        let json = serde_json::from_str::<Value>(&text).ok();
-        if !status.is_success() {
-            let body = text.chars().take(2000).collect();
-            return (
-                json,
-                Usage::default(),
-                Err(ModelError::Status { status, body }),
-            );
-        }
-        let Some(json) = json else {
-            return (
-                None,
-                Usage::default(),
-                Err(ModelError::Parse("response body is not JSON".into())),
-            );
-        };
-        let usage = parse_response::<Value>(&json).0;
-        let result = failure(&json).map_or(Ok(json.clone()), Err);
-        (Some(json), usage, result)
-    }
-}
-
-/// Reads the final structured output of a response; for callers of `respond`.
-pub fn output<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
-    extract(body)
 }
 
 /// The JSON body sent to `POST /v1/responses`.
@@ -240,18 +213,16 @@ pub fn request_body(request: &Request<'_>) -> Value {
     })
 }
 
-/// Extracts the structured output and token usage from a Responses API body.
-pub fn parse_response<T: DeserializeOwned>(body: &Value) -> (Usage, Result<T, ModelError>) {
+fn usage(body: &Value) -> Usage {
     let tokens = |k: &str| {
         body.pointer(&format!("/usage/{k}"))
             .and_then(Value::as_u64)
             .map_or(0, |n| n.min(u32::MAX as u64) as u32)
     };
-    let usage = Usage {
+    Usage {
         input_tokens: tokens("input_tokens"),
         output_tokens: tokens("output_tokens"),
-    };
-    (usage, extract(body))
+    }
 }
 
 /// An incomplete or failed response, as an error.
@@ -276,7 +247,7 @@ fn failure(body: &Value) -> Option<ModelError> {
     None
 }
 
-fn extract<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
+pub fn output<T: DeserializeOwned>(body: &Value) -> Result<T, ModelError> {
     if let Some(e) = failure(body) {
         return Err(e);
     }
@@ -388,6 +359,10 @@ mod tests {
         picks: Vec<u32>,
     }
 
+    fn parse_response<T: DeserializeOwned>(body: &Value) -> (Usage, Result<T, ModelError>) {
+        (usage(body), output(body))
+    }
+
     fn fixture(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
     }
@@ -454,6 +429,8 @@ mod tests {
         assert!(!status(500, "oops").stops_run());
         let bad_model = "{\n  \"error\": {\n    \"message\": \"Invalid model ID.\",\n    \"param\": \"model\"\n  }\n}";
         assert!(status(400, bad_model).stops_run());
+        assert!(status(400, r#"{"error":{"param":"model"}}"#).stops_run());
+        assert!(status(404, r#"{"error":{"code":"model_not_found"}}"#).stops_run());
         assert!(!status(400, r#"{"error":{"param":"input"}}"#).stops_run());
     }
 

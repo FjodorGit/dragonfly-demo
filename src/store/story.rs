@@ -52,8 +52,9 @@ pub struct StoryCounts {
 impl Store {
     /// Leads to follow for the company that are in none of its stories, oldest first.
     pub async fn leads_to_group(&self, company: CompanyId) -> sqlx::Result<Vec<LeadHeadline>> {
-        let rows = sqlx::query!(
-            r#"select l.id, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at,
+        sqlx::query_as!(
+            LeadHeadline,
+            r#"select l.id as lead, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at,
                     l.filing_accession is not null as "filing!"
              from lead l
              where (select x.verdict from lead_screen x
@@ -66,16 +67,7 @@ impl Store {
             company,
         )
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| LeadHeadline {
-                lead: r.id,
-                title: r.title,
-                published_at: r.published_at,
-                filing: r.filing,
-            })
-            .collect())
+        .await
     }
 
     /// Current members of the company's stories that started after `since`.
@@ -84,12 +76,12 @@ impl Store {
         company: CompanyId,
         since: DateTime<Utc>,
     ) -> sqlx::Result<Vec<Member>> {
-        let rows = sqlx::query!(
+        sqlx::query_as!(Member,
             r#"with current as (
                  select distinct on (ls.lead_id) ls.lead_id, ls.story_id
                  from lead_story ls join story s on s.id = ls.story_id
                  where s.company_id = $1 order by ls.lead_id, ls.id desc)
-             select c.story_id, c.lead_id, coalesce(l.title, left(l.snippet, 200)) as title,
+             select c.story_id as story, c.lead_id as lead, coalesce(l.title, left(l.snippet, 200)) as title,
                     l.published_at, l.filing_accession is not null as "filing!"
              from current c
              join story s on s.id = c.story_id
@@ -99,28 +91,18 @@ impl Store {
             since,
         )
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Member {
-                story: r.story_id,
-                lead: r.lead_id,
-                title: r.title,
-                published_at: r.published_at,
-                filing: r.filing,
-            })
-            .collect())
+        .await
     }
 
     /// Filings that share their current story with other leads, which headline/1 allowed.
     pub async fn misgrouped_filings(&self, company: CompanyId) -> sqlx::Result<Vec<LeadHeadline>> {
-        let rows = sqlx::query!(
+        sqlx::query_as!(LeadHeadline,
             r#"with current as (
                  select distinct on (ls.lead_id) ls.lead_id, ls.story_id
                  from lead_story ls join story s on s.id = ls.story_id
                  where s.company_id = $1 order by ls.lead_id, ls.id desc),
                sized as (select story_id, count(*) as n from current group by story_id)
-             select l.id, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at
+             select l.id as lead, coalesce(l.title, left(l.snippet, 200)) as title, l.published_at, true as "filing!"
              from current c
              join sized z using (story_id)
              join lead l on l.id = c.lead_id
@@ -129,16 +111,7 @@ impl Store {
             company,
         )
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| LeadHeadline {
-                lead: r.id,
-                title: r.title,
-                published_at: r.published_at,
-                filing: true,
-            })
-            .collect())
+        .await
     }
 
     pub async fn save_grouping(
@@ -181,7 +154,8 @@ impl Store {
     }
 
     pub async fn story_counts(&self, company: CompanyId) -> sqlx::Result<StoryCounts> {
-        let r = sqlx::query!(
+        sqlx::query_as!(
+            StoryCounts,
             r#"with current as (
                  select distinct on (ls.lead_id) ls.lead_id, ls.story_id
                  from lead_story ls join story s on s.id = ls.story_id
@@ -198,12 +172,6 @@ impl Store {
             company,
         )
         .fetch_one(&self.pool)
-        .await?;
-        Ok(StoryCounts {
-            stories: r.stories,
-            multi: r.multi,
-            google_only: r.google_only,
-            leads: r.leads,
-        })
+        .await
     }
 }

@@ -1,11 +1,14 @@
 //! What to fetch next and how a fetch went. Stories are ranked, each story gets its best
 //! untried leads, and every response is classified before anything reads its text.
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use url::Url;
 
 use crate::relevance::{Followed, Lane, StoryScore, share};
+use crate::sources::Health;
 
 pub const RULE_VERSION: &str = "fetch/1";
 /// Leads tried per story and run; the second only when the first fails.
@@ -85,6 +88,8 @@ pub struct Candidate {
     pub followed: Followed,
     /// Fetched before, whatever the outcome.
     pub attempted: bool,
+    /// Of its site, shared by every company.
+    pub health: Health,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,39 +99,37 @@ pub struct StoryLeads {
 }
 
 /// The lane a story counts for and its score there; None if it is not worth reading.
-pub fn priority(members: &[Candidate]) -> Option<(Lane, f64)> {
+fn priority(members: &[Candidate]) -> Option<(Lane, usize)> {
     StoryScore::of(members.iter().map(|c| (c.site.as_deref(), &c.followed))).best()
 }
 
 /// Untried leads worth fetching, best first: an article or filing before a post, the
-/// earliest report before later copies.
+/// earliest report before later copies. A demoted site comes last, and only once its wait is over.
 pub fn order(members: &[Candidate]) -> Vec<&Candidate> {
     let mut out: Vec<&Candidate> = members
         .iter()
-        .filter(|c| !c.attempted && c.access != Access::Redirect)
+        .filter(|c| {
+            !c.attempted && c.access != Access::Redirect && !matches!(c.health, Health::Waiting(_))
+        })
         .collect();
-    out.sort_by(|a, b| {
-        a.access
-            .preference()
-            .cmp(&b.access.preference())
-            .then_with(|| match (a.published_at, b.published_at) {
-                (Some(x), Some(y)) => x.cmp(&y),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => std::cmp::Ordering::Equal,
-            })
-            .then_with(|| a.lead.cmp(&b.lead))
+    out.sort_by_key(|c| {
+        (
+            c.health == Health::Retry,
+            c.access.preference(),
+            c.published_at.is_none(),
+            c.published_at,
+            c.lead,
+        )
     });
     out
 }
 
-/// At most `max` stories worth reading, shared out across lanes (each open question, and
-/// general news), best first within a lane and newest on ties, each with up to `MAX_TRIES`
-/// leads to try in turn. Stories with nothing left to try are dropped.
-pub fn plan(stories: &[StoryLeads], max: usize) -> Vec<(i64, Vec<i64>)> {
-    let mut ranked: Vec<(&StoryLeads, Lane, f64, Option<DateTime<Utc>>)> = stories
-        .iter()
-        .filter(|s| !order(&s.members).is_empty())
+/// Both resolving and fetching share their budget across lanes, newest first on ties.
+pub(crate) fn ranked<'a>(
+    stories: impl Iterator<Item = &'a StoryLeads>,
+    max: usize,
+) -> Vec<&'a StoryLeads> {
+    let mut ranked: Vec<_> = stories
         .filter_map(|s| {
             let (lane, score) = priority(&s.members)?;
             let newest = s.members.iter().filter_map(|c| c.published_at).max();
@@ -134,17 +137,37 @@ pub fn plan(stories: &[StoryLeads], max: usize) -> Vec<(i64, Vec<i64>)> {
         })
         .collect();
     ranked.sort_by(|a, b| b.3.cmp(&a.3).then(a.0.story.cmp(&b.0.story)));
-    let items: Vec<(&StoryLeads, Lane, f64)> = ranked.iter().map(|r| (r.0, r.1, r.2)).collect();
-    share(&items, max)
+    share(
+        ranked
+            .into_iter()
+            .map(|(s, lane, score, _)| (s, lane, score)),
+        max,
+    )
+}
+
+pub(crate) fn fetchable(story: &StoryLeads) -> bool {
+    !order(&story.members).is_empty()
+}
+
+/// Up to `MAX_TRIES` leads to try in turn for each selected story. A demoted site gets one lead
+/// per run to test it.
+pub fn plan(stories: &[StoryLeads], max: usize) -> Vec<(i64, Vec<i64>)> {
+    let mut retried: HashSet<&str> = HashSet::new();
+    ranked(stories.iter().filter(|s| fetchable(s)), max)
         .into_iter()
         .map(|s| {
             let picks = order(&s.members)
                 .into_iter()
+                .filter(|c| {
+                    c.health != Health::Retry
+                        || c.site.as_deref().is_none_or(|site| retried.insert(site))
+                })
                 .take(MAX_TRIES)
                 .map(|c| c.lead)
                 .collect();
             (s.story, picks)
         })
+        .filter(|(_, picks): &(i64, Vec<i64>)| !picks.is_empty())
         .collect()
 }
 
@@ -259,8 +282,10 @@ mod tests {
                 primary: general.is_none(),
                 general: general.unwrap_or(false),
                 questions: vec![],
+                source: false,
             },
             attempted: false,
+            health: Health::Good,
         }
     }
 
@@ -340,6 +365,33 @@ mod tests {
         );
         let all: Vec<i64> = plan(&stories, 10).into_iter().map(|(s, _)| s).collect();
         assert_eq!(all, vec![12, 13, 16, 11, 14]);
+    }
+
+    #[test]
+    fn a_demoted_site_waits_then_gets_one_test_per_run() {
+        let demoted = |lead, day, health| Candidate {
+            site: Some("theregister.com".into()),
+            health,
+            ..c(lead, Access::Web, day, Some(true))
+        };
+        let wait = Health::Waiting(at(30).unwrap());
+        let story = |story, members| StoryLeads { story, members };
+        let stories = [
+            story(
+                1,
+                vec![demoted(1, 1, wait), c(2, Access::Web, 2, Some(true))],
+            ),
+            story(2, vec![demoted(3, 1, wait), demoted(4, 1, wait)]),
+        ];
+        assert_eq!(plan(&stories, 10), vec![(1, vec![2])]);
+
+        let retry = |lead| demoted(lead, 1, Health::Retry);
+        let stories = [
+            story(1, vec![retry(1), c(2, Access::Web, 2, Some(true))]),
+            story(2, vec![retry(3), c(5, Access::Web, 3, Some(true))]),
+            story(3, vec![retry(4), retry(6)]),
+        ];
+        assert_eq!(plan(&stories, 10), vec![(2, vec![5, 3]), (1, vec![2])]);
     }
 
     fn response(status: Option<u16>, body: &str, text_chars: usize) -> Response<'_> {

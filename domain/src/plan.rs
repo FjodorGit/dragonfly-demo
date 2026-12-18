@@ -28,14 +28,6 @@ struct Rule {
     entry_points: &'static [EntryPoint],
 }
 
-const COMPANY: &[EntryPoint] = &[
-    EntryPoint::EdgarFullText,
-    EntryPoint::Gdelt,
-    EntryPoint::GoogleNews,
-    EntryPoint::HackerNews,
-    EntryPoint::Bluesky,
-];
-
 const RULES: &[Rule] = &[
     Rule {
         relation: Relation::Subsidiary,
@@ -99,7 +91,7 @@ impl From<&RelatedEntity> for Known {
     }
 }
 
-/// Without a model: executives by role, everything else most widely covered first.
+/// Without a model: executives by role, then what filings name, then the most widely covered.
 /// Once filings name the executives, Wikidata-only ones are treated as former.
 pub fn ranked(known: &[Known]) -> Vec<Candidate> {
     let filed_executives = known
@@ -112,6 +104,7 @@ pub fn ranked(known: &[Known]) -> Vec<Candidate> {
     kept.sort_by(|a, b| {
         role_rank(a)
             .cmp(&role_rank(b))
+            .then_with(|| b.from_filing.cmp(&a.from_filing))
             .then_with(|| b.sitelinks.cmp(&a.sitelinks))
             .then_with(|| a.name.cmp(&b.name))
     });
@@ -155,7 +148,7 @@ pub fn plan(company: &str, cik: Option<u64>, candidates: &[Candidate]) -> Vec<Pl
             entity: None,
         });
     }
-    for &entry_point in COMPANY {
+    for entry_point in EntryPoint::TEXT {
         out.push(PlannedQuery {
             entry_point,
             phrase: company.to_string(),
@@ -291,7 +284,7 @@ mod tests {
     fn company_goes_everywhere_and_cik_to_submissions() {
         let p = run(&profile());
         assert_eq!(phrases(&p, EntryPoint::EdgarSubmissions), ["789019"]);
-        for ep in COMPANY {
+        for ep in &EntryPoint::TEXT {
             assert!(phrases(&p, *ep).contains(&"Microsoft"));
         }
         assert_eq!(phrases(&p, EntryPoint::Gdelt), ["Microsoft"]);

@@ -1,17 +1,15 @@
 //! The `resolve` job: find the publisher URL for stories that only Google News links lead to.
 
-use std::collections::{BTreeMap, HashMap};
-
 use anyhow::{Context, Result, bail};
 use chrono::Utc;
-use domain::fetch::{Outcome, RULE_VERSION, StoryLeads};
+use domain::fetch::{Outcome, RULE_VERSION};
 use domain::resolve::to_resolve;
 use url::Url;
 
-use crate::fetch::candidate;
+use crate::fetch::candidates;
 use crate::sources::google_resolve::GoogleResolver;
 use crate::sources::http::SourceError;
-use crate::store::fetch::{FetchMember, NewAttempt};
+use crate::store::fetch::NewAttempt;
 use crate::store::{CompanyId, Store};
 
 /// Links decoded by one request.
@@ -38,20 +36,7 @@ pub async fn resolve(
         .await?
         .context("another resolve is running")?;
     let members = store.fetch_members(company).await?;
-    let mut stories: BTreeMap<i64, StoryLeads> = BTreeMap::new();
-    for m in &members {
-        let Some(c) = candidate(m) else { continue };
-        stories
-            .entry(m.story)
-            .or_insert_with(|| StoryLeads {
-                story: m.story,
-                members: Vec::new(),
-            })
-            .members
-            .push(c);
-    }
-    let stories: Vec<StoryLeads> = stories.into_values().collect();
-    let by_lead: HashMap<i64, &FetchMember> = members.iter().map(|m| (m.lead, m)).collect();
+    let (stories, by_lead) = candidates(&members);
     let leads = to_resolve(&stories, max);
 
     let mut summary = Summary {

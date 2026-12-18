@@ -15,7 +15,7 @@ use crate::agents::openai::{OpenAi, output};
 use crate::evidence::Subquestion;
 use crate::store::Store;
 use crate::store::analysis::NewAnalysis;
-use crate::store::model::{CompanyRow, ModelCallLog};
+use crate::store::model::CompanyRow;
 use crate::tools::{Tools, definitions};
 
 /// Model turns per question, the last one without tools.
@@ -37,6 +37,16 @@ pub struct Outcome {
     pub error: Option<String>,
 }
 
+/// Why an answer is written, and what the agent is told about the one before.
+#[derive(Default)]
+pub struct Why {
+    /// See `store::analysis::Due::reason`, or manual.
+    pub reason: String,
+    pub review: Option<i64>,
+    /// The earlier conclusion and the new facts that undermine it.
+    pub since_last_answer: Option<Value>,
+}
+
 pub async fn analyze(
     store: &Store,
     client: &OpenAi,
@@ -44,6 +54,7 @@ pub async fn analyze(
     company: &CompanyRow,
     question: (i64, &str),
     subquestions: &[&Subquestion],
+    why: &Why,
 ) -> Result<Outcome> {
     let (qid, text) = question;
     let ids: Vec<i64> = subquestions.iter().map(|s| s.id).collect();
@@ -58,7 +69,7 @@ pub async fn analyze(
     let today = Utc::now().date_naive().to_string();
     let mut input = vec![
         json!({"role": "system", "content": analyst::instructions()}),
-        json!({"role": "user", "content": analyst::user_message(qid, text, subquestions, &company.name, &today)}),
+        json!({"role": "user", "content": analyst::user_message(qid, text, subquestions, &company.name, &today, why.since_last_answer.as_ref())}),
     ];
     let mut shown: HashMap<i64, Citable> = HashMap::new();
     let mut out = Outcome {
@@ -78,25 +89,11 @@ pub async fn analyze(
     for turn in 0..MAX_TURNS {
         let final_turn = turn + 1 == MAX_TURNS || out.tool_calls >= MAX_TOOL_CALLS;
         let body = analyst::body(model, &input, &defs, &schema, final_turn);
-        let started_at = Utc::now();
-        let (response, usage, result) = client.respond(&body).await;
-        out.input_tokens += u64::from(usage.input_tokens);
-        out.output_tokens += u64::from(usage.output_tokens);
-        calls.push(
-            store
-                .log_model_call(&ModelCallLog {
-                    task: TASK,
-                    model,
-                    request: &body,
-                    response: response.as_ref(),
-                    error: result.as_ref().err().map(|e| e.to_string()),
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                    started_at,
-                })
-                .await?,
-        );
-        let json = match result {
+        let call = client.respond(body).await;
+        out.input_tokens += u64::from(call.usage.input_tokens);
+        out.output_tokens += u64::from(call.usage.output_tokens);
+        calls.push(store.log_model_call(TASK, &call).await?);
+        let json = match call.result {
             Ok(j) => j,
             Err(e) => {
                 out.error = Some(e.to_string());
@@ -192,6 +189,8 @@ pub async fn analyze(
             error: out.error.as_deref(),
             rule_version: RULE_VERSION,
             citations: &citations,
+            reason: &why.reason,
+            review: why.review,
         })
         .await?;
     Ok(out)

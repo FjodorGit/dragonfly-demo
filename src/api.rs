@@ -1,10 +1,9 @@
 //! Read-only HTTP API behind the interface. Calls no model.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use axum::extract::{Path as UrlPath, State};
@@ -14,25 +13,30 @@ use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use domain::headline::Pick;
+use domain::overview::Sentence;
 use domain::verdict::{Point, RawVerdict};
 use serde::{Serialize, Serializer};
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::store::Store;
-use crate::store::primer::Report;
+use crate::store::primer::{BusinessNote, Named, Report};
+
+/// Events offered to the front page, which groups them.
+const ACTIVITY: i64 = 24;
 
 pub async fn serve(store: Store, listen: SocketAddr, web: &Path) -> Result<()> {
-    if !web.join("index.html").exists() {
-        eprintln!("no interface in {}; serving the API only", web.display());
-    }
-    let files = ServeDir::new(web).fallback(ServeFile::new(web.join("index.html")));
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/api/companies", get(companies))
         .route("/api/companies/{company}", get(primer))
         .route("/api/{*rest}", get(|| async { StatusCode::NOT_FOUND }))
-        .fallback_service(files)
-        .with_state(Arc::new(store));
+        .with_state(store);
+    let index = web.join("index.html");
+    if index.is_file() {
+        app = app.fallback_service(ServeDir::new(web).fallback(ServeFile::new(index)));
+    } else {
+        eprintln!("no interface in {}; serving the API only", web.display());
+    }
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .with_context(|| format!("cannot listen on {listen}"))?;
@@ -56,13 +60,13 @@ impl IntoResponse for Failure {
     }
 }
 
-async fn companies(State(store): State<Arc<Store>>) -> Result<Response, Failure> {
-    Ok(Json(store.company_links().await?).into_response())
+async fn companies(State(store): State<Store>) -> Result<impl IntoResponse, Failure> {
+    Ok(Json(store.company_links().await?))
 }
 
 /// `company` is an id, ticker or name.
 async fn primer(
-    State(store): State<Arc<Store>>,
+    State(store): State<Store>,
     UrlPath(company): UrlPath<String>,
 ) -> Result<Response, Failure> {
     let found = store.find_companies(&company).await?;
@@ -74,6 +78,32 @@ async fn primer(
         None => Vec::new(),
     };
     let mut cited: BTreeSet<i64> = figures.iter().map(|p| p.claim_id).collect();
+    let spans = store
+        .spans(&cited.iter().copied().collect::<Vec<_>>())
+        .await?;
+    cited.extend(spans.iter().flat_map(|s| s.claims.iter().copied()));
+    let figures: Vec<serde_json::Value> = figures
+        .iter()
+        .map(|p| {
+            let span = spans.iter().find(|s| s.claim_id == p.claim_id);
+            json!({
+                "claim_id": p.claim_id,
+                "caption": p.caption,
+                "why": p.why,
+                "span": span.map(|s| json!({ "low": s.low, "high": s.high, "claims": s.claims })),
+            })
+        })
+        .collect();
+    let sentences: Vec<Sentence> = match store.overview(c.id).await? {
+        Some(v) => serde_json::from_value(v)?,
+        None => Vec::new(),
+    };
+    cited.extend(
+        sentences
+            .iter()
+            .flat_map(|s| &s.source_ids)
+            .filter_map(|id| id.strip_prefix('c')?.parse::<i64>().ok()),
+    );
     let mut verdicts = Vec::new();
     for mut q in store.question_verdicts(c.id).await? {
         let verdict: Option<RawVerdict> =
@@ -90,7 +120,7 @@ async fn primer(
         .reports(&wanted.into_iter().collect::<Vec<_>>(), &cited)
         .await?;
     let facts = facts(&reports);
-    let fact_of: HashMap<i64, i64> = reports.iter().map(|r| (r.id, r.fact)).collect();
+    let claims: BTreeMap<i64, &Report> = reports.iter().map(|r| (r.id, r)).collect();
 
     let subquestions = store.subquestions(c.id).await?;
     let mut questions = Vec::new();
@@ -102,7 +132,7 @@ async fn primer(
             .collect();
         if let Some(v) = &verdict {
             let cited = v.points().flat_map(|(_, p)| &p.claim_ids);
-            ids.extend(cited.filter_map(|id| fact_of.get(id)));
+            ids.extend(cited.filter_map(|id| claims.get(id).map(|r| r.fact)));
         }
         let sites: BTreeSet<&str> = ids
             .iter()
@@ -131,16 +161,69 @@ async fn primer(
             "answer": answer,
         }));
     }
-    let claims: BTreeMap<i64, &Report> = reports.iter().map(|r| (r.id, r)).collect();
+    let business = store.business(c.id).await?;
+    let notes = store.business_notes(c.id).await?;
+    let overview = overview(&sentences, &claims, &business, &notes);
     Ok(Json(json!({
         "name": c.name,
+        "overview": overview,
         "reading": store.reading(c.id).await?,
+        "checked": store.last_checked().await?,
+        "activity": store.activity(c.id, ACTIVITY).await?,
+        "business": business,
+        "notes": notes,
         "figures": figures,
         "questions": questions,
         "facts": facts,
         "claims": claims,
     }))
     .into_response())
+}
+
+/// Each sentence with the claims and filings it rests on. A sentence whose sources are gone, a
+/// claim withdrawn or a note replaced by a newer report, is left out.
+fn overview(
+    sentences: &[Sentence],
+    claims: &BTreeMap<i64, &Report>,
+    business: &[Named],
+    notes: &[BusinessNote],
+) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    'sentence: for s in sentences {
+        let mut claim_ids = Vec::new();
+        let mut filings: Vec<serde_json::Value> = Vec::new();
+        for source in &s.source_ids {
+            let (kind, id) = source.split_at(1);
+            let Ok(id) = id.parse::<i64>() else {
+                continue 'sentence;
+            };
+            let filing = match kind {
+                "c" if claims.contains_key(&id) => {
+                    claim_ids.push(id);
+                    continue;
+                }
+                "n" => notes
+                    .iter()
+                    .find(|n| n.id == id)
+                    .map(|n| (Some(n.url.as_str()), &n.form, n.published)),
+                "e" => business
+                    .iter()
+                    .find(|n| n.id == id)
+                    .map(|n| (n.url.as_deref(), &n.form, n.published)),
+                _ => None,
+            };
+            let Some((url, form, published)) = filing else {
+                continue 'sentence;
+            };
+            if let Some(url) = url
+                && !filings.iter().any(|f| f["url"] == url)
+            {
+                filings.push(json!({ "url": url, "form": form, "published": published }));
+            }
+        }
+        out.push(json!({ "text": s.text, "claim_ids": claim_ids, "filings": filings }));
+    }
+    out
 }
 
 /// A fact with every claim that reports it.

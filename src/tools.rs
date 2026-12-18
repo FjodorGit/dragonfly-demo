@@ -17,7 +17,8 @@ use serde_json::{Value, json};
 
 use crate::evidence::{self, Subquestion};
 use crate::store::tools::{
-    ClaimRow, CompanyRow, DocumentRow, EntityRow, Filters, QuestionRow, ToolCallLog, VocabRow,
+    ClaimRow, CompanyRow, DocumentRow, EntityRow, Filters, MAX_HITS, QuestionRow, ToolCallLog,
+    VocabRow,
 };
 use crate::store::{CompanyId, Store};
 
@@ -403,7 +404,11 @@ impl Tools<'_> {
                 "{} of {}{} matching claims shown; narrow with since, text or topic",
                 chosen.len(),
                 hits.len(),
-                if hits.len() as i64 >= 500 { "+" } else { "" }
+                if hits.len() as i64 >= MAX_HITS {
+                    "+"
+                } else {
+                    ""
+                }
             ));
         }
         e.note = join(e.note, notes);
@@ -511,14 +516,22 @@ impl Tools<'_> {
     /// Claims by id with their staleness, in the envelope.
     async fn claims(&self, ids: &[i64]) -> Result<Envelope<ClaimOut>> {
         let now = Utc::now();
-        // A contested figure comes with one of those it must be told with.
+        // A contested figure, or one others give differently, comes with one it must be told with.
         let mut all = ids.to_vec();
-        for c in self.store.contested(ids).await? {
-            if !c.against.iter().any(|a| all.contains(a)) {
-                all.extend(c.against.first());
+        let others = self
+            .store
+            .contested(ids)
+            .await?
+            .into_iter()
+            .map(|c| c.against);
+        let spans = self.store.spans(ids).await?.into_iter().map(|s| s.claims);
+        for against in others.chain(spans).collect::<Vec<_>>() {
+            if !against.iter().any(|a| all.contains(a)) {
+                all.extend(against.first());
             }
         }
         let contested = self.store.contested(&all).await?;
+        let spans = self.store.spans(&all).await?;
         let data: Vec<ClaimOut> = self
             .store
             .claim_rows(&all)
@@ -527,17 +540,32 @@ impl Tools<'_> {
             .map(|claim| {
                 let t = ClaimType::parse(&claim.claim_type).unwrap_or(ClaimType::Rumor);
                 let c = contested.iter().find(|c| c.claim_id == claim.id);
+                let span = spans.iter().find(|s| s.claim_id == claim.id);
+                let (figure_note, against) = match (c, span) {
+                    (None, Some(s)) => (
+                        Some(format!(
+                            "{}: sources that agree give from {} to {}; give that span, not this figure alone, see against",
+                            s.quantity,
+                            number(s.low),
+                            number(s.high)
+                        )),
+                        s.claims.clone(),
+                    ),
+                    _ => (None, Vec::new()),
+                };
                 ClaimOut {
                     stale: is_stale(t, claim.published, now),
-                    figure_note: c.map(|c| {
+                    figure_note: figure_note.or(c.map(|c| {
                         let what = match c.standing.as_str() {
                             "replaced" => "replaced by a later figure",
                             "outweighed" => "contradicted by a better source",
+                            "misread" => "we read this figure at the wrong scale; never use it, use the figures in against",
+                            "unverified" => "unverified: only weak sources (content farms, posts, redirects) give this and the figures in against, and they disagree",
                             _ => "disputed: equally good sources give another figure",
                         };
                         format!("{}: {what}, see against", c.quantity)
-                    }),
-                    against: c.map_or(Vec::new(), |c| c.against.clone()),
+                    })),
+                    against: c.map_or(against, |c| c.against.clone()),
                     claim,
                 }
             })
@@ -554,6 +582,12 @@ impl Tools<'_> {
             data,
         })
     }
+}
+
+/// A figure in the claim's own scale, without trailing zeros.
+fn number(x: f64) -> String {
+    let s = format!("{x:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// The label whose name or alias is the same name, ignoring case, punctuation and filler words.

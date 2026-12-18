@@ -34,6 +34,9 @@ Leave out claims that are alone with their quantity. Never mix groups.
 - stated_on: the date (YYYY-MM-DD) on which the owner of the figure gave it, or as of which it \
 was counted, if the claim tells; null if you only know when the article appeared. Articles often \
 repeat old figures.
+- bound: how the quote qualifies the figure, in whatever language: at_least for \"more than\", \
+\"at least\", \"over\", \"upwards of\"; at_most for \"nearly\", \"almost\", \"up to\", \"under\"; about for \
+\"about\", \"around\", \"roughly\", \"approximately\", \"some\", \"an estimated\"; else exact.
 - replaces: the earlier figure, in the same scale, if the claim itself says this one replaces it \
 (\"cut to $170 billion from $175 billion\": 175); else null.
 
@@ -62,10 +65,11 @@ pub fn schema(input: &Input<'_>) -> Schema {
                     "values": { "type": "array", "items": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["claim_id", "high", "stated_on", "replaces"],
+                        "required": ["claim_id", "high", "bound", "stated_on", "replaces"],
                         "properties": {
                             "claim_id": { "type": "integer", "enum": claims },
                             "high": { "type": ["number", "null"] },
+                            "bound": { "type": "string", "enum": ["exact", "at_least", "at_most", "about"] },
                             "stated_on": { "type": ["string", "null"] },
                             "replaces": { "type": ["number", "null"] },
                         }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use domain::story::{Headline, Placement, RULE_VERSION, Story, place, window};
 
 use crate::store::story::{NewAssignment, NewStory, StoryRef};
@@ -63,7 +63,7 @@ pub async fn group(store: &Store, company: CompanyId) -> Result<Summary> {
     }
     let stored = stories.len();
 
-    let mut titles: Vec<(String, Option<DateTime<Utc>>)> = Vec::new();
+    let mut new_stories = Vec::new();
     let mut assignments = Vec::new();
     for l in &leads {
         let title = l.title.as_deref().unwrap_or_default();
@@ -75,14 +75,14 @@ pub async fn group(store: &Store, company: CompanyId) -> Result<Summary> {
             }
             Placement::Started { story } => {
                 let t = title.trim();
-                titles.push((
-                    if t.is_empty() {
+                new_stories.push(NewStory {
+                    title: if t.is_empty() {
                         UNTITLED.into()
                     } else {
                         t.chars().take(300).collect()
                     },
-                    l.published_at,
-                ));
+                    first_published_at: l.published_at,
+                });
                 (story, None)
             }
         };
@@ -96,13 +96,6 @@ pub async fn group(store: &Store, company: CompanyId) -> Result<Summary> {
         });
     }
 
-    let new_stories: Vec<NewStory> = titles
-        .into_iter()
-        .map(|(title, first_published_at)| NewStory {
-            title,
-            first_published_at,
-        })
-        .collect();
     summary.new_stories = new_stories.len();
     store
         .save_grouping(company, &new_stories, &assignments, RULE_VERSION)
