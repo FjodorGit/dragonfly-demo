@@ -119,3 +119,6 @@ docs/RUST_AUDIT.md
 # Deployment secrets
 /deploy/secrets/
 result
+
+# The case brief stays local
+/CASE.md
