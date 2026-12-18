@@ -20,6 +20,27 @@ let
     ProtectSystem = "strict";
     ProtectHome = true;
   };
+  backups = "/var/lib/dragonfly-backup";
+  pgPath = lib.makeBinPath [
+    config.services.postgresql.package
+    pkgs.coreutils
+    pkgs.diffutils
+    pkgs.gawk
+    pkgs.gnugrep
+  ];
+  # Deletes and restores the live database, services stopped: `sudo dragonfly-restore-proof`.
+  restoreProof = pkgs.writeShellScriptBin "dragonfly-restore-proof" ''
+    set -euo pipefail
+    systemctl stop dragonfly-run.timer
+    trap 'systemctl start dragonfly-serve dragonfly-run.timer' EXIT
+    if systemctl is-active --quiet dragonfly-run; then
+      echo "a run is active; try again when it has finished" >&2
+      exit 1
+    fi
+    systemctl stop dragonfly-serve
+    ${pkgs.util-linux}/bin/runuser -u postgres -- env PATH=${pgPath} PGHOST=/run/postgresql \
+      ${pkgs.bash}/bin/bash ${./restore-proof.sh} dragonfly ${backups}
+  '';
   # Runs the CLI as the service does, e.g. `sudo dragonfly add <name>`.
   cli = pkgs.writeShellScriptBin "dragonfly" ''
     exec ${pkgs.systemd}/bin/systemd-run --quiet --pty --wait --collect \
@@ -63,7 +84,10 @@ in
     };
     users.groups.dragonfly = { };
 
-    environment.systemPackages = [ cli ];
+    environment.systemPackages = [
+      cli
+      restoreProof
+    ];
 
     services.postgresql = {
       enable = true;
@@ -117,6 +141,37 @@ in
         OnCalendar = cfg.schedule;
         Persistent = true;
         RandomizedDelaySec = "5m";
+      };
+    };
+
+    systemd.tmpfiles.rules = [ "d ${backups} 0700 postgres postgres -" ];
+
+    # Nightly dump; the newest 14 are kept, on the same disk.
+    systemd.services.dragonfly-backup = {
+      description = "dragonfly: dump the database";
+      requires = [ "postgresql.target" ];
+      after = [ "postgresql.target" ];
+      path = [
+        config.services.postgresql.package
+        pkgs.coreutils
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = "postgres";
+      };
+      script = ''
+        f=${backups}/dragonfly-$(date -u +%F).dump
+        pg_dump -Fc -d dragonfly -f "$f.tmp"
+        mv "$f.tmp" "$f"
+        ls -1t ${backups}/dragonfly-*.dump | tail -n +15 | while read -r old; do rm -- "$old"; done
+      '';
+    };
+
+    systemd.timers.dragonfly-backup = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "03:30";
+        Persistent = true;
       };
     };
 

@@ -403,7 +403,7 @@ The set of formats is small and known at compile time, so an enum is enough: no 
 
 **Origin:** claims that repeat the same original report share an `origin_id`, so ten articles about one leak count once.
 
-**Restore proof:** `restore-test` dumps the database, restores it into an empty one, then compares row counts and table hashes.
+**Restore proof:** `deploy/restore-proof.sh <database>` fingerprints every table (row count and an md5 over the hashes of all rows), dumps the database, drops it, restores the dump and compares the fingerprints. On the server, `sudo dragonfly-restore-proof` does this to the live database with the services stopped and keeps the dump in `/var/lib/dragonfly-backup`. First proof, 2026-12-18, on a copy of the development database: 40 tables, 142,267 rows, a 134 MB dump, identical after the restore, 17 seconds. A nightly `dragonfly-backup` timer (03:30) dumps the database there too and keeps the newest 14, on the same disk.
 
 ## Code, model calls and agents
 
@@ -586,7 +586,7 @@ Documents are untrusted. Defences are structural first:
 - **Every run is a `job_run`:** start, finish, the failed steps (`<company> <step>`), or the error that stopped it before its steps.
 - **Alerts go to the operator, never the reader.** With `DRAGONFLY_PING_URL` set to a healthchecks.io check (`src/alert.rs`), each run pings `/start`, then the URL on success or `/fail` with the failed steps. The service alerts on a failure, and on a run that never comes (a hung run is killed after 3 hours). A failing ping is logged and never fails the run.
 - **The reader sees what changed** (`store::activity`, "What changed" on the front page): documents read per day and the sites read for the first time, answers written or rewritten and why (the review's summary, or a replaced figure), answers that still stand after a review, questions the system proposed, figures replaced, and sources followed, quieted, demoted or restored. It is built from the rows the steps already keep; nothing is written for it. Answers rewritten together without a reason of their own form one entry, and entries since the reader's last visit (kept in the browser) are marked new. The header says when the last run finished.
-- **Not built:** daily backup, a hard spending cap (`run` limits items, not dollars).
+- **Not built:** an off-site copy of the backups, a hard spending cap (`run` limits items, not dollars).
 
 The plumbing is simple. The hard part is deciding whether a new claim **changes an answer**:
 
