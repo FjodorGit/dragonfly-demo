@@ -127,6 +127,11 @@ in
           {$DRAGONFLY_AUTH_USER} {$DRAGONFLY_AUTH_HASH}
         }
         encode zstd gzip
+        # Store files all date from 1970, so their validators never change: never cache the page,
+        # and keep the hashed bundles forever.
+        header /assets/* Cache-Control "public, max-age=31536000, immutable"
+        @page not path /assets/* /api/*
+        header @page Cache-Control no-store
         reverse_proxy 127.0.0.1:${toString cfg.port}
       '';
     };
