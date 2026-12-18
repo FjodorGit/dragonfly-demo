@@ -5,7 +5,7 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use super::{CompanyId, Store};
+use super::{CompanyId, RUN_LOCK, Store};
 
 #[derive(Debug, Serialize)]
 pub struct Activity {
@@ -112,4 +112,47 @@ impl Store {
             .fetch_one(&self.pool)
             .await
     }
+
+    /// Whether a run is going now, and how the last finished one ended.
+    pub async fn run_status(&self) -> sqlx::Result<RunStatus> {
+        let row = sqlx::query!(
+            r#"select
+                 exists(select 1 from pg_locks
+                        where locktype = 'advisory' and granted and objsubid = 1
+                          and database = (select oid from pg_database
+                                          where datname = current_database())
+                          and classid = ((hashtext($1)::bigint >> 32) & 4294967295)::oid
+                          and objid = (hashtext($1)::bigint & 4294967295)::oid) as "running!",
+                 (select max(started_at) from job_run where finished_at is null) as started,
+                 last.finished_at as "finished?",
+                 coalesce(last.failed, '{}') as "failed!",
+                 last.error as "error?"
+               from (select 1) one
+               left join lateral (select finished_at, failed, error from job_run
+                                  where finished_at is not null
+                                  order by finished_at desc limit 1) last on true"#,
+            RUN_LOCK,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(RunStatus {
+            running: row.running,
+            // A run that crashed leaves its row open without holding the lock.
+            started: row.started.filter(|_| row.running),
+            finished: row.finished,
+            failed: row.failed,
+            error: row.error,
+        })
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunStatus {
+    pub running: bool,
+    pub started: Option<DateTime<Utc>>,
+    /// When the last run ended, with the steps it failed as "<company> <step>".
+    pub finished: Option<DateTime<Utc>>,
+    pub failed: Vec<String>,
+    /// Why it stopped before its steps, if it did.
+    pub error: Option<String>,
 }

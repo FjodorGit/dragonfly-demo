@@ -2,56 +2,41 @@
 
 @import "tailwindcss";
 @import "./solid-ui.css";
-@import "@fontsource-variable/archivo/standard.css";
 
 :root {
   color-scheme: light;
   --radius: 0;
-  --background: #f4f3ee;
-  --foreground: #20221f;
-  --muted: #fcfbf7;
-  --muted-foreground: #61645d;
-  --border: #cdcec5;
-  --ring: #161818;
-  --signal: #ffb800;
+  --background: #fafaf8;
+  --foreground: #15191f;
+  --muted: #ffffff;
+  --muted-foreground: #626872;
+  --border: #dddedf;
+  --ring: #15191f;
+  --brand: #1f45c4;
+  --signal: #e4eafb;
 }
 
 @theme inline {
-  --font-sans: "Archivo Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Geist Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --color-brand: var(--brand);
   --color-signal: var(--signal);
 }
 
-@utility headline {
-  font-stretch: 88%;
-  font-weight: 700;
-}
-
-/* The narrow small type of a stock table. */
+/* Small print: sources, dates, counts. */
 @utility listing {
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  font-stretch: 80%;
+  font-size: 0.75rem;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 
-/* Hairlines in the gutters of a grid; those left of the first column and above the first row are
-   clipped. */
-@utility ruled {
-  overflow: clip;
-  & > * {
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 1rem auto 1.25rem -1.25rem;
-      border-left: 1px solid var(--border);
-    }
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -1px 0 auto;
-      border-top: 1px solid var(--border);
-    }
-  }
+/* A label above what it names. */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Lies over the page next to the button that opened it. Never taller than half the window, so it
@@ -67,295 +52,166 @@
 }
 
 @layer components {
-  .question-nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem 2rem;
-    margin-top: 1rem;
-    padding-block: 0.5rem;
-    border-top: 3px solid var(--foreground);
+  .section {
+    padding-top: 1rem;
+    margin-top: 3.5rem;
+    border-top: 1px solid var(--foreground);
+    scroll-margin-top: 1.5rem;
+  }
+
+  .section-number {
+    color: var(--brand);
+  }
+
+  .section-title {
+    margin-top: 0.75rem;
+    font-size: 1.625rem;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .subsection + .subsection {
+    margin-top: 2.5rem;
+  }
+
+  .subsection > h3 {
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
     border-bottom: 1px solid var(--border);
-  }
-
-  .question-nav-turns {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.5rem;
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .question-nav a {
-    padding-block: 0.5rem;
-  }
-
-  .question-page {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    overflow-wrap: anywhere;
-  }
-
-  .question-main {
-    max-width: 44rem;
-  }
-
-  @media (width >= 64rem) {
-    .question-page {
-      grid-template-columns: minmax(0, 44rem) minmax(0, 1fr);
-      column-gap: 2.5rem;
-    }
-
-    .question-header {
-      grid-column: 1 / -1;
-    }
-
-    .question-aside {
-      margin-top: 0;
-      padding-left: 2.5rem;
-      border-left: 1px solid var(--border);
-    }
-  }
-
-
-  .question-header {
-    padding-block: 1.5rem 1rem;
-  }
-
-  .question-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-    margin-bottom: 0.5rem;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
   }
 
-  .question-title {
-    max-width: 40ch;
-    font-size: clamp(1.5rem, 2.5vw, 2.25rem);
-    line-height: 1.12;
+  /* The one sentence a block exists to say. */
+  .action-title {
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.2;
+    font-weight: 600;
     letter-spacing: -0.025em;
     text-wrap: balance;
   }
 
-  .question-note {
-    color: var(--muted-foreground);
-    font-size: 0.75rem;
-    line-height: 1.6;
+  .prose {
+    font-size: 1rem;
+    line-height: 1.65;
+    text-wrap: pretty;
   }
 
-  .question-summary {
-    font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
-    line-height: 1.5;
+  .prose-lead {
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+
+  /* Numbered rows: a number in the margin, the content beside it. */
+  .numbered {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    column-gap: 0.5rem;
+    & > :first-child {
+      color: var(--brand);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      line-height: inherit;
+      padding-top: 0.1em;
+    }
+  }
+
+  .rows > li {
+    border-top: 1px solid var(--border);
+  }
+
+  .rows > li:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .question-row {
+    position: relative;
+    padding-block: 1.25rem;
+    &:hover .question-row-answer {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  .question-row-answer {
+    font-size: 1.125rem;
+    line-height: 1.4;
+    font-weight: 600;
     letter-spacing: -0.01em;
     text-wrap: pretty;
   }
 
-  .question-summary + p {
-    margin-top: 0.75rem;
+  .stat {
+    border-top: 2px solid var(--foreground);
+    padding-top: 0.75rem;
   }
 
-  .question-caveat {
-    margin-top: 1rem;
-    border-left: 2px solid var(--signal);
-    padding-left: 0.875rem;
-    color: var(--muted-foreground);
-    font-size: 0.8125rem;
-    line-height: 1.6;
-  }
-
-  .question-passages {
-    margin-top: 1.5rem;
-    border-top: 1px solid var(--border);
-  }
-
-  .question-disclosure > summary {
-    display: flex;
-    align-items: baseline;
-    gap: 1rem;
-    padding-block: 0.75rem;
-    cursor: pointer;
-    list-style: none;
-    font-size: 1rem;
-    font-weight: 600;
-    line-height: 1.45;
-  }
-
-  .question-disclosure > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .question-disclosure > summary:hover {
-    color: var(--muted-foreground);
-  }
-
-  .question-disclosure > summary h3 {
-    flex: 1;
-    text-wrap: pretty;
-  }
-
-  .disclosure-mark {
-    flex: 0 0 0.75rem;
-    position: relative;
-    height: 0.75rem;
-    margin-left: auto;
-    color: var(--muted-foreground);
-  }
-
-  .disclosure-mark::before,
-  .disclosure-mark::after {
-    content: "";
-    position: absolute;
-    background: currentColor;
-  }
-
-  .disclosure-mark::before {
-    top: calc(50% - 0.5px);
-    left: 0;
-    width: 100%;
-    height: 1px;
-  }
-
-  .disclosure-mark::after {
-    top: 0;
-    left: calc(50% - 0.5px);
-    width: 1px;
-    height: 100%;
-  }
-
-  .question-disclosure[open] > summary .disclosure-mark::after {
-    display: none;
-  }
-
-  .question-number {
-    flex: 0 0 1.5rem;
-    color: var(--muted-foreground);
-    font-size: 0.6875rem;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-  }
-
-  .question-passage {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .question-passage-body {
-    padding-bottom: 1rem;
-    font-size: 0.9375rem;
-    line-height: 1.65;
-  }
-
-  @media (width < 64rem) {
-    .question-aside {
-      margin-top: 2.5rem;
-    }
-  }
-
-  .question-minor > summary {
-    padding-block: 0.375rem;
-    color: var(--muted-foreground);
-    font-size: 0.75rem;
+  .stat-value {
+    color: var(--brand);
+    font-size: 2rem;
+    line-height: 1.05;
     font-weight: 500;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
   }
 
-  .question-minor > summary:hover {
-    color: var(--foreground);
+  /* A signal light, as on a device: on, pulsing while at work, hollow when idle. */
+  .light {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+    flex: none;
+  }
+  .light-live {
+    background: #2f9e44;
+  }
+  .light-running {
+    background: var(--brand);
+    animation: light-pulse 1.6s ease-in-out infinite;
+  }
+  .light-failed {
+    background: #c2410c;
+  }
+  .light-stale,
+  .light-offline {
+    border: 1px solid var(--muted-foreground);
+  }
+  @keyframes light-pulse {
+    50% {
+      opacity: 0.25;
+    }
   }
 
-  .question-minor > summary .disclosure-mark {
-    flex-basis: 0.5rem;
-    height: 0.5rem;
-  }
-
-  .question-minor[open] {
-    padding-bottom: 1rem;
-  }
-
-  .question-gaps {
-    padding-left: 1.25rem;
-    list-style: disc;
-    font-size: 0.8125rem;
-    line-height: 1.6;
-  }
-
-  .question-gaps li + li {
-    margin-top: 0.5rem;
-  }
-
-  .question-facts {
-    columns: 18rem;
-    column-gap: 1.5rem;
-  }
-
-  .question-facts li {
-    break-inside: avoid;
-    border-top: 1px solid var(--border);
-  }
-
-  .question-fact {
-    display: grid;
-    grid-template-columns: 1.5rem minmax(0, 1fr) 0.75rem;
-    align-items: baseline;
-    gap: 0.75rem;
-    width: 100%;
-    padding-block: 0.625rem;
-    font-size: 0.8125rem;
-    line-height: 1.55;
-  }
-
-  .question-evidence-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border);
-  }
-
-  .question-action {
-    padding-block: 0.5rem;
+  .text-button {
+    padding-block: 0.375rem;
     cursor: pointer;
     font-size: 0.75rem;
     font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 0.25rem;
-  }
-
-  .question-action:hover {
-    color: var(--muted-foreground);
-  }
-
-  @media (width < 40rem) {
-    .question-nav-turns {
-      width: 100%;
-      gap: 0.75rem;
-    }
-
-    .question-disclosure > summary,
-    .question-fact {
-      gap: 0.75rem;
+    color: var(--brand);
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
   }
 }
 
 @layer base {
-  /* Everything is in rem, so this sets the size of the whole page. */
   html {
-    font-size: 106.25%;
-    @media (width >= 64rem) {
-      font-size: 118.75%;
-    }
+    font-size: 100%;
+    -webkit-font-smoothing: antialiased;
     @media (width >= 100rem) {
-      font-size: 131.25%;
+      font-size: 112.5%;
     }
   }
+  body {
+    font-feature-settings: "ss01";
+  }
   :focus-visible {
-    outline: 2px solid var(--foreground);
+    outline: 2px solid var(--brand);
     outline-offset: 3px;
   }
   ::selection {

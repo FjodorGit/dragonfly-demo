@@ -80,6 +80,9 @@ fn others_forms() -> Vec<String> {
         .collect()
 }
 
+/// The lock `run` holds from start to end, so the interface can tell one is going.
+pub const RUN_LOCK: &str = "run";
+
 /// Held while a job runs; dropping it closes the session and releases the advisory lock.
 pub struct JobLock {
     _conn: sqlx::PgConnection,

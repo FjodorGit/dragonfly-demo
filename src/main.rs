@@ -597,7 +597,7 @@ async fn run(store: &Store, company: Option<&str>, limits: Limits) -> Result<()>
 
 async fn run_logged(store: &Store, company: Option<&str>, limits: Limits) -> Result<()> {
     let _lock = store
-        .try_lock("run")
+        .try_lock(store::RUN_LOCK)
         .await?
         .context("another run is active")?;
     let job = store.start_job().await?;

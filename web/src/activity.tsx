@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 
 import { type Activity as Event, count, type Primer, when } from "~/primer"
 
@@ -6,7 +6,8 @@ import { type Activity as Event, count, type Primer, when } from "~/primer"
 type Entry = { at: string; kind: Event["kind"]; events: Event[] }
 
 const RUN = 60 * 60_000
-const ENTRIES = 8
+const ENTRIES = 5
+const MORE = 10
 
 function entries(events: Event[]): Entry[] {
   const out: Entry[] = []
@@ -57,35 +58,37 @@ function lastVisit(company: string): number {
   return visits.get(company)!
 }
 
-/** What the system did on its own lately. Quiet: below the questions, in small type. */
+/** What the system did on its own lately, newest first. */
 export function Activity(props: { primer: Primer }) {
   const seen = lastVisit(props.primer.name)
+  const all = () => entries(props.primer.activity)
+  const [shown, setShown] = createSignal(ENTRIES)
   const number = (id: number | undefined) => props.primer.questions.findIndex(q => q.id === id) + 1
   const ask = (e: Event) => (
-    <a href={`#${e.question}`} class="hover:underline hover:underline-offset-3">
+    <a href={`#${e.question}`} class="font-medium hover:underline hover:underline-offset-3">
       {e.subject}
     </a>
   )
   return (
-    <Show when={props.primer.activity.length}>
-      <section aria-labelledby="activity" class="mt-10 border-t border-foreground pt-2">
-        <h2 id="activity" class="listing font-semibold">
-          What changed
-        </h2>
-        <ol class="mt-3 grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-          <For each={entries(props.primer.activity).slice(0, ENTRIES)}>
+    <Show
+      when={props.primer.activity.length}
+    >
+      <section aria-label="What changed">
+        <ol class="rows">
+          <For each={all().slice(0, shown())}>
             {entry => {
               const e = entry.events[0]
               const many = entry.events.length > 1
               return (
-                <li class="text-sm leading-snug">
-                  <p class="listing text-muted-foreground">
+                <li class="grid gap-x-6 gap-y-1 py-2.5 text-sm leading-snug sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                  <p class="listing pt-0.5 text-muted-foreground">
                     {when(entry.at)}
                     <Show when={Date.parse(entry.at) > seen && seen > 0}>
-                      <span class="ml-2 font-semibold text-foreground">New</span>
+                      <span class="eyebrow ml-2 text-brand">New</span>
                     </Show>
                   </p>
-                  <p class="mt-0.5 text-pretty">
+                  <div>
+                  <p class="text-pretty">
                     {(() => {
                       switch (entry.kind) {
                         case "read":
@@ -121,18 +124,31 @@ export function Activity(props: { primer: Primer }) {
                       }
                     })()}
                   </p>
-                  <p class="mt-1 line-clamp-3 text-pretty text-muted-foreground">
+                  <p class="mt-1 line-clamp-3 text-pretty text-muted-foreground empty:hidden">
                     {entry.kind === "read"
                       ? sites(e.sites ?? [])
                       : entry.kind === "source" && many
                         ? ""
                         : (e.detail ?? (e.reason ? WHY[e.reason] : ""))}
                   </p>
+                  </div>
                 </li>
               )
             }}
           </For>
         </ol>
+        <div class="mt-1 flex gap-x-5">
+          <Show when={shown() < all().length}>
+            <button class="text-button" onClick={() => setShown(shown() + MORE)}>
+              Show {Math.min(MORE, all().length - shown())} more
+            </button>
+          </Show>
+          <Show when={shown() > ENTRIES}>
+            <button class="text-button" onClick={() => setShown(ENTRIES)}>
+              Show fewer
+            </button>
+          </Show>
+        </div>
       </section>
     </Show>
   )

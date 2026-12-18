@@ -39,9 +39,11 @@ export function Quoted(props: { ids: number[]; ledger: Ledger; class: string; ch
 
 /** The documents a statement rests on; choosing one shows what it says, word for word. */
 export function Sources(props: { ids: number[]; ledger: Ledger }) {
+  const documents = () => byDocument(props.ids, props.ledger.claims)
   return (
+    <Show when={documents().length}>
     <p class="mt-1 flex flex-wrap gap-x-3 break-inside-avoid break-before-avoid">
-      <For each={byDocument(props.ids, props.ledger.claims)}>
+      <For each={documents()}>
         {claims => (
           <Quoted
             ids={claims.map(c => c.id)}
@@ -53,6 +55,7 @@ export function Sources(props: { ids: number[]; ledger: Ledger }) {
         )}
       </For>
     </p>
+    </Show>
   )
 }
 

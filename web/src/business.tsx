@@ -1,146 +1,195 @@
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Show } from "solid-js"
 
-import { date, formName, type Named, type Note, type Primer } from "~/primer"
+import { Opens } from "~/marks"
+import { count, date, formName, type Named, type Note, type Primer } from "~/primer"
 
-/** The business as its own filings describe it: how it is organised and earns, whom it competes
- *  with, what could hurt it, and who runs it. */
+const SUBJECTS = 8
+
+/** The company as its own filings put it, one row per aspect: a line to read at a glance, the
+ *  filing's own words on request. */
 export function Business(props: { primer: Primer }) {
   const named = (relation: Named["relation"]) =>
     props.primer.business.filter(n => n.relation === relation)
   const notes = (kind: Note["kind"]) => props.primer.notes.filter(n => n.kind === kind)
+  const [all, setAll] = createSignal(false)
   return (
-    <Show when={props.primer.business.length || props.primer.notes.length}>
-      <details class="border-b border-foreground">
-        <summary class="listing cursor-pointer list-none py-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-          Segments, products, people, competition and risks from the filings{" "}
-          <span aria-hidden="true">↓</span>
-        </summary>
-        <section
-          aria-label="The business"
-          class="ruled grid gap-x-10 border-t border-border sm:grid-cols-2 lg:grid-cols-4"
-        >
-          <Column name="Segments" items={named("segment")}>
-            <ul class="space-y-2">
-              <For each={named("segment")}>
-                {n => (
-                  <li title={n.quote}>
-                    <p class="headline text-lg leading-tight">{n.name}</p>
-                    <Show when={n.detail}>
-                      <p class="text-sm leading-snug text-muted-foreground">{n.detail}</p>
-                    </Show>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Column>
-          <Column name="How it makes money" items={notes("revenue")} class="lg:col-span-2">
-            <Notes notes={notes("revenue")} shown={4} />
-          </Column>
-          <Column name="Executives" items={named("executive")}>
-            <More items={named("executive")} shown={6} as="ul" class="space-y-1 text-sm leading-snug">
+    <Show
+      when={props.primer.business.length || props.primer.notes.length}
+      fallback={<p class="text-muted-foreground">No filing has been read yet.</p>}
+    >
+      <dl class="border-b border-border">
+        <Aspect title="Segments" items={named("segment")}>
+          <ul class="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+            <For each={named("segment")}>
               {n => (
                 <li title={n.quote}>
-                  {n.name}
+                  <p class="font-semibold leading-snug">{n.name}</p>
                   <Show when={n.detail}>
-                    <span class="text-muted-foreground">, {n.detail}</span>
+                    <p class="mt-0.5 text-sm leading-snug text-muted-foreground">{n.detail}</p>
                   </Show>
                 </li>
               )}
-            </More>
-          </Column>
-          <Column name="Competition" items={notes("competition")} class="lg:col-span-2">
-            <Notes notes={notes("competition")} shown={4} />
-          </Column>
-          <Column name="Risks" items={notes("risk")} class="lg:col-span-2">
-            <Notes notes={notes("risk")} shown={4} />
-          </Column>
-          <Column name="Products" items={named("product")} class="lg:col-span-2">
-            <Names items={named("product")} shown={16} />
-          </Column>
-          <Column name="Partners" items={named("partner")}>
-            <Names items={named("partner")} shown={8} />
-          </Column>
-          <Column name="Pay peer group" items={named("peer")}>
-            <Names items={named("peer")} shown={16} />
-          </Column>
-        </section>
-      </details>
+            </For>
+          </ul>
+        </Aspect>
+        <Show when={all()}>
+          <NoteAspect title="How it makes money" notes={notes("revenue")} />
+          <NoteAspect title="Competition" notes={notes("competition")} />
+          <NoteAspect title="Risks" notes={notes("risk")} />
+          <Aspect
+            title="Management"
+            items={named("executive")}
+            more={named("executive").length > 2 ? () => <People items={named("executive").slice(2)} /> : undefined}
+          >
+            <p class="text-[0.9375rem] leading-relaxed">
+              <Names items={named("executive").slice(0, 2)} detail />
+            </p>
+          </Aspect>
+          <NamesAspect title="Products" items={named("product")} shown={10} />
+          <NamesAspect title="Partners" items={named("partner")} shown={10} />
+          <NamesAspect title="Pay peer group" items={named("peer")} shown={10} />
+        </Show>
+      </dl>
+      <button
+        class="text-button mt-2 inline-flex items-baseline gap-1.5"
+        aria-expanded={all() ? "true" : "false"}
+        onClick={() => setAll(!all())}
+      >
+        <Opens />
+        {all() ? "Less" : "Revenue, competition, risks, management and products"}
+      </button>
     </Show>
   )
 }
 
-function Column(props: {
-  name: string
+/** A row: the aspect's name, the gist, and the rest when asked for. */
+function Aspect(props: {
+  title: string
   items: (Named | Note)[]
-  class?: string
+  more?: () => JSX.Element
   children: JSX.Element
 }) {
+  const [open, setOpen] = createSignal(false)
   return (
     <Show when={props.items.length}>
-      <div class={`relative flex flex-col gap-2 py-4 ${props.class ?? ""}`}>
-        <h2 class="listing text-muted-foreground">{props.name}</h2>
-        {props.children}
-        <Origin items={props.items} />
+      <div class="grid gap-x-8 gap-y-1.5 border-t border-border py-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+        <dt class="eyebrow pt-1 text-muted-foreground">{props.title}</dt>
+        <dd class="min-w-0">
+          {props.children}
+          <Show when={props.more && open()}>
+            <div class="mt-4">{props.more!()}</div>
+          </Show>
+          <div class="mt-1 flex flex-wrap items-baseline gap-x-4">
+            <Show when={props.more}>
+              <button
+                class="text-button inline-flex items-baseline gap-1.5"
+                aria-expanded={open() ? "true" : "false"}
+                onClick={() => setOpen(!open())}
+              >
+                <Opens />
+                {open() ? "Less" : "More"}
+              </button>
+            </Show>
+            <Show when={!props.more || open()}>
+              <Origin items={props.items} />
+            </Show>
+          </div>
+        </dd>
       </div>
     </Show>
   )
 }
 
-function Notes(props: { notes: Note[]; shown: number }) {
+/** The subjects in a line; the filing's passage on each when opened. */
+function NoteAspect(props: { title: string; notes: Note[] }) {
+  const subjects = () => [...new Set(props.notes.map(n => n.subject))]
   return (
-    <More items={props.notes} shown={props.shown} as="ul" class="space-y-1.5 text-sm leading-snug">
-      {n => (
-        <li>
-          <span class="font-semibold">{n.subject}.</span> {n.quote}
-        </li>
+    <Aspect
+      title={props.title}
+      items={props.notes}
+      more={() => (
+        <ul class="space-y-3 text-[0.9375rem] leading-relaxed text-pretty">
+          <For each={props.notes}>
+            {n => (
+              <li>
+                <span class="font-semibold">{n.subject}.</span> {n.quote}
+              </li>
+            )}
+          </For>
+        </ul>
       )}
-    </More>
+    >
+      <p class="text-[0.9375rem] leading-relaxed text-pretty">
+        <Joined items={subjects().slice(0, SUBJECTS)} />
+        <Show when={subjects().length > SUBJECTS}>
+          <span class="text-muted-foreground"> and {count(subjects().length - SUBJECTS, "other")}</span>
+        </Show>
+      </p>
+    </Aspect>
   )
 }
 
-function Names(props: { items: Named[]; shown: number }) {
+function NamesAspect(props: { title: string; items: Named[]; shown: number }) {
+  const hidden = () => props.items.length - props.shown
   return (
-    <More items={props.items} shown={props.shown} as="p" class="text-sm leading-snug">
-      {(n, last) => (
+    <Aspect
+      title={props.title}
+      items={props.items}
+      more={hidden() > 0 ? () => <p class="text-[0.9375rem] leading-relaxed"><Names items={props.items.slice(props.shown)} /></p> : undefined}
+    >
+      <p class="text-[0.9375rem] leading-relaxed">
+        <Names items={props.items.slice(0, props.shown)} />
+        <Show when={hidden() > 0}>
+          <span class="text-muted-foreground"> and {count(hidden(), "other")}</span>
+        </Show>
+      </p>
+    </Aspect>
+  )
+}
+
+function People(props: { items: Named[] }) {
+  return (
+    <ul class="grid gap-x-6 gap-y-2 text-sm leading-snug sm:grid-cols-2">
+      <For each={props.items}>
+        {n => (
+          <li title={n.quote}>
+            <span class="font-medium">{n.name}</span>
+            <Show when={n.detail}>
+              <span class="block text-muted-foreground">{n.detail}</span>
+            </Show>
+          </li>
+        )}
+      </For>
+    </ul>
+  )
+}
+
+function Names(props: { items: Named[]; detail?: boolean }) {
+  return (
+    <Joined
+      items={props.items.map(n => (
+        <span title={n.quote}>
+          {n.name}
+          {props.detail && n.detail && <span class="text-muted-foreground">, {n.detail}</span>}
+        </span>
+      ))}
+    />
+  )
+}
+
+function Joined(props: { items: JSX.Element[] }) {
+  return (
+    <For each={props.items}>
+      {(item, i) => (
         <>
-          <span title={n.quote}>{n.name}</span>
-          {!last && <span class="text-muted-foreground"> · </span>}
+          {item}
+          <Show when={i() < props.items.length - 1}>
+            <span class="text-muted-foreground"> · </span>
+          </Show>
         </>
       )}
-    </More>
-  )
-}
-
-/** The first few items, and a button for the rest. */
-function More<T>(props: {
-  items: T[]
-  shown: number
-  as: "ul" | "p"
-  class: string
-  children: (item: T, last: boolean) => JSX.Element
-}) {
-  const [all, setAll] = createSignal(false)
-  const items = () => (all() ? props.items : props.items.slice(0, props.shown))
-  const hidden = () => props.items.length - props.shown
-  const list = () => (
-    <For each={items()}>{(item, i) => props.children(item, i() === items().length - 1)}</For>
-  )
-  const toggle = () => (
-    <Show when={hidden() > 0}>
-      <button
-        class="listing cursor-pointer self-start text-muted-foreground underline underline-offset-3 hover:text-foreground"
-        onClick={() => setAll(!all())}
-      >
-        {all() ? "Fewer" : `${hidden()} more`}
-      </button>
-    </Show>
-  )
-  return (
-    <>
-      {props.as === "ul" ? <ul class={props.class}>{list()}</ul> : <p class={props.class}>{list()}</p>}
-      {toggle()}
-    </>
+    </For>
   )
 }
 
@@ -155,20 +204,18 @@ function Origin(props: { items: (Named | Note)[] }) {
     return [...by.values()]
   }
   return (
-    <p class="mt-auto flex flex-wrap gap-x-3 pt-1">
-      <For each={newest()}>
-        {n => (
-          <a
-            href={n.url!}
-            target="_blank"
-            rel="noreferrer"
-            class="listing text-muted-foreground hover:text-foreground hover:underline"
-          >
-            {n.form ? formName(n.form) : "Filing"}
-            {n.published && `, ${date(n.published)}`}
-          </a>
-        )}
-      </For>
-    </p>
+    <For each={newest()}>
+      {n => (
+        <a
+          href={n.url!}
+          target="_blank"
+          rel="noreferrer"
+          class="listing text-muted-foreground hover:text-foreground hover:underline"
+        >
+          {n.form ? formName(n.form) : "Filing"}
+          {n.published && `, ${date(n.published)}`}
+        </a>
+      )}
+    </For>
   )
 }

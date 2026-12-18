@@ -23,12 +23,13 @@ use crate::store::Store;
 use crate::store::primer::{BusinessNote, Named, Report};
 
 /// Events offered to the front page, which groups them.
-const ACTIVITY: i64 = 24;
+const ACTIVITY: i64 = 300;
 
 pub async fn serve(store: Store, listen: SocketAddr, web: &Path) -> Result<()> {
     let mut app = Router::new()
         .route("/api/companies", get(companies))
         .route("/api/companies/{company}", get(primer))
+        .route("/api/status", get(status))
         .route("/api/{*rest}", get(|| async { StatusCode::NOT_FOUND }))
         .with_state(store);
     let index = web.join("index.html");
@@ -43,6 +44,11 @@ pub async fn serve(store: Store, listen: SocketAddr, web: &Path) -> Result<()> {
     eprintln!("http://{}", listener.local_addr()?);
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Whether a run is going now, polled by the interface.
+async fn status(State(store): State<Store>) -> Result<impl IntoResponse, Failure> {
+    Ok(Json(store.run_status().await?))
 }
 
 struct Failure(anyhow::Error);

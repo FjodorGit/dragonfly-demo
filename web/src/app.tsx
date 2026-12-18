@@ -1,22 +1,26 @@
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 
 import { Front } from "~/front"
-import { ago, count, date, getCompanies, getPrimer, type Primer } from "~/primer"
+import { pad } from "~/layout"
+import { getCompanies, getPrimer, type Primer } from "~/primer"
 import { QuestionPage } from "~/question"
 import { QuoteSlip } from "~/sources"
+import { Status } from "~/status"
 
 const asked = decodeURIComponent(location.pathname.slice(1))
 
-/** The id of the question whose page is open; empty on the front page. */
+/** The id of a question whose page is open, or of a section of the front page; empty at the top. */
 const [page, setPage] = createSignal(location.hash.slice(1))
 addEventListener("hashchange", () => {
-  setPage(location.hash.slice(1))
-  scrollTo(0, 0)
+  const to = location.hash.slice(1)
+  setPage(to)
+  if (/^\d*$/.test(to)) scrollTo(0, 0)
+  else requestAnimationFrame(() => document.getElementById(to)?.scrollIntoView())
 })
 
 export function App() {
   return (
-    <main class="mx-auto max-w-[92rem] px-4 pb-20 sm:px-8">
+    <main class="px-5 pb-32 sm:px-10">
       <Errored
         fallback={(_, retry) => (
           <Notice>
@@ -49,105 +53,81 @@ function Page() {
     }
   )
   return (
-    <>
-      <Show when={companies().length > 1}>
-        <nav aria-label="Companies" class="flex flex-wrap gap-x-6 gap-y-1 listing pt-4">
-          <For each={companies()}>
-            {c => (
-              <a
-                href={`/${c.ticker ?? c.id}`}
-                aria-current={c.name === primer()?.name ? "page" : undefined}
-                class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground"
-              >
-                {c.name}
-              </a>
-            )}
-          </For>
-        </nav>
-      </Show>
-      <Show
-        when={primer()}
-        fallback={
-          <Notice>
-            {asked ? `No company called “${asked}” is followed.` : "No company is followed yet."}{" "}
-            Add one with <code>dragonfly add</code>.
-          </Notice>
-        }
-      >
-        {p => <PrimerView primer={p()} />}
-      </Show>
-    </>
+    <Show
+      when={primer()}
+      fallback={
+        <Notice>
+          {asked ? `No company called “${asked}” is followed.` : "No company is followed yet."}{" "}
+          Add one with <code>dragonfly add</code>.
+        </Notice>
+      }
+    >
+      {p => (
+        <>
+          <Show when={companies().length > 1}>
+            <nav aria-label="Companies" class="listing flex flex-wrap gap-x-5 pt-4">
+              <For each={companies()}>
+                {c => (
+                  <a
+                    href={`/${c.ticker ?? c.id}`}
+                    aria-current={c.name === p().name ? "page" : undefined}
+                    class="text-muted-foreground hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  >
+                    {c.name}
+                  </a>
+                )}
+              </For>
+            </nav>
+          </Show>
+          <PrimerView primer={p()} />
+        </>
+      )}
+    </Show>
   )
 }
 
 function PrimerView(props: { primer: Primer }) {
-  const reading = () => props.primer.reading
   const questions = () => props.primer.questions
   const at = () => questions().findIndex(q => String(q.id) === page())
   return (
-    <>
-      <Show
-        when={at() >= 0}
-        fallback={
-          <>
-            <header class="pt-6">
-              <h1 class="headline border-t-4 border-foreground pt-2 pb-1 text-5xl">
-                {props.primer.name}
-              </h1>
-              <p class="listing flex flex-wrap justify-between gap-x-6 border-y border-foreground py-1">
-                <span>
-                  {reading().newest ? `Read to ${date(reading().newest!)}` : "Nothing read yet"}
-                </span>
-                <span>{count(reading().documents, "document")}</span>
-                <span>{count(reading().sites, "site")}</span>
-                <span>{count(reading().claims, "claim")}</span>
-                <Show when={props.primer.checked}>
-                  {checked => <span title={date(checked())}>Checked {ago(checked())}</span>}
-                </Show>
-              </p>
-            </header>
-            <Front primer={props.primer} />
-          </>
-        }
-      >
-        <nav aria-label="Questions" class="question-nav">
-          <a
-            href="#"
-            class="headline text-xl leading-tight hover:underline hover:underline-offset-3"
-          >
-            {props.primer.name}
-          </a>
-          <div class="question-nav-turns">
-            <Turn to={questions()[at() - 1]?.id}>Previous</Turn>
-            <span class="text-muted-foreground">
-              Question {at() + 1} of {questions().length}
+    <div class="mx-auto max-w-[73rem]">
+      <div class="flex min-h-5 items-center justify-between gap-4 pt-6">
+        <Show when={at() >= 0}>
+          <nav aria-label="Breadcrumb" class="flex items-baseline gap-2 text-[0.8125rem]">
+            <a
+              href="#questions"
+              class="font-semibold tracking-tight hover:underline hover:decoration-1 hover:underline-offset-4"
+            >
+              {props.primer.name}
+            </a>
+            <span aria-hidden="true" class="text-border">
+              /
             </span>
-            <Turn to={questions()[at() + 1]?.id}>Next</Turn>
-          </div>
-        </nav>
-        <Show when={questions()[at()]} keyed>
-          {question => <QuestionPage question={question} ledger={props.primer} />}
+            <span aria-current="page" class="text-muted-foreground tabular-nums">
+              Question {pad(at() + 1)} of {pad(questions().length)}
+            </span>
+          </nav>
         </Show>
-      </Show>
+        <div class="ml-auto">
+          <Status />
+        </div>
+      </div>
+      <div class="pt-8 lg:pt-12">
+        <Show when={at() >= 0} fallback={<Front primer={props.primer} />}>
+          <Show when={questions()[at()]} keyed>
+            {question => (
+              <QuestionPage
+                question={question}
+                at={at()}
+                questions={questions()}
+                ledger={props.primer}
+              />
+            )}
+          </Show>
+        </Show>
+      </div>
       <QuoteSlip />
-    </>
-  )
-}
-
-function Turn(props: { to: number | undefined; children: any }) {
-  return (
-    <Show
-      when={props.to !== undefined}
-      fallback={
-        <span aria-disabled="true" class="text-muted-foreground">
-          {props.children}
-        </span>
-      }
-    >
-      <a href={`#${props.to}`} class="font-semibold hover:underline hover:underline-offset-3">
-        {props.children}
-      </a>
-    </Show>
+    </div>
   )
 }
 

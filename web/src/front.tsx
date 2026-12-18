@@ -2,78 +2,104 @@ import { For, Show } from "solid-js"
 
 import { Activity } from "~/activity"
 import { Business } from "~/business"
-import { Overview } from "~/overview"
-import { amount, figure, lead, type Primer, type Question } from "~/primer"
+import { COLUMNS, pad, Section } from "~/layout"
+import { amount, count, date, figure, lead, type Primer, type Question } from "~/primer"
 import { Sources } from "~/sources"
 
-/** Everything at a glance: the opening figures, and each question with its answer in a sentence. */
+/** The business first, then the questions, what changed below them; the figures in the margin. */
 export function Front(props: { primer: Primer }) {
-  const figures = () => props.primer.figures.filter(f => props.primer.claims[f.claim_id])
+  const reading = () => props.primer.reading
   return (
     <>
-      <Overview primer={props.primer} />
-      <Business primer={props.primer} />
-      <div class="grid gap-y-6 pt-5 lg:grid-cols-4">
-        <Show when={figures().length}>
-          <section aria-label="Figures" class="max-lg:border-b max-lg:pb-5 lg:border-r lg:pr-5">
-            <ul class="flex h-full flex-col justify-between gap-x-5 sm:max-lg:flex-row">
-              <For each={figures()}>
-                {f => (
-                  <li class="flex-1 py-4 first:pt-0 last:pb-0 max-sm:not-first:border-t sm:max-lg:py-0 lg:not-first:border-t">
-                    <p class="headline text-3xl leading-none tabular-nums">
-                      {figure(props.primer.claims[f.claim_id], f.span)}
-                    </p>
-                    <p class="mt-1.5 text-sm leading-snug text-pretty">{f.caption}</p>
-                    <p class="mt-1.5 text-sm leading-snug text-pretty text-muted-foreground">
-                      {f.why}
-                    </p>
-                    <Sources ids={[f.claim_id, ...(f.span?.claims ?? [])]} ledger={props.primer} />
-                  </li>
-                )}
-              </For>
-            </ul>
-          </section>
-        </Show>
-        <section
-          aria-label="Open questions"
-          class={figures().length ? "-mt-4 lg:col-span-3 lg:pl-5" : "-mt-4 lg:col-span-4"}
-        >
-          <ul class="ruled grid h-full gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-            <For each={props.primer.questions}>{q => <Story question={q} />}</For>
-          </ul>
-        </section>
+      <header>
+        <h1 class="text-5xl font-semibold tracking-[-0.035em]">{props.primer.name}</h1>
+        <p class="listing mt-3 text-muted-foreground">
+          <Show when={reading().newest}>{newest => `${date(newest())} · `}</Show>
+          {count(reading().documents, "document")} from {count(reading().sites, "site")}
+        </p>
+      </header>
+
+      <div class={COLUMNS}>
+        <aside class="min-w-0 max-lg:mt-12 lg:sticky lg:top-8 lg:order-2 lg:self-start lg:pt-14">
+          <Figures primer={props.primer} />
+        </aside>
+        <div class="min-w-0">
+          <Section id="business" n={1} title="The business">
+            <Business primer={props.primer} />
+          </Section>
+
+          <Section id="questions" n={2} title="The open questions">
+            <ol class="rows">
+              <For each={props.primer.questions}>{(q, i) => <Row question={q} n={i() + 1} />}</For>
+            </ol>
+          </Section>
+
+          <Show when={props.primer.activity.length}>
+            <section id="changes" aria-labelledby="changes-title" class="mt-20">
+              <h2 id="changes-title" class="eyebrow text-muted-foreground">
+                What changed
+              </h2>
+              <div class="mt-3">
+                <Activity primer={props.primer} />
+              </div>
+            </section>
+          </Show>
+        </div>
       </div>
-      <Activity primer={props.primer} />
     </>
   )
 }
 
-/** Headline, answer and amount each share a line with those of the stories beside it. */
-function Story(props: { question: Question }) {
+/** The numbers worth keeping in view while reading. */
+function Figures(props: { primer: Primer }) {
+  const figures = () => props.primer.figures.filter(f => props.primer.claims[f.claim_id])
   return (
-    <li class="relative row-span-3 grid grid-rows-subgrid gap-y-2.5 pt-4 pb-5">
-      <h2 class="headline text-xl leading-tight text-pretty">
-        <a
-          href={`#${props.question.id}`}
-          class="decoration-1 underline-offset-3 after:absolute after:inset-0 hover:underline"
-        >
-          {props.question.text}
-        </a>
-      </h2>
-      <p class="text-sm leading-snug">
-        <Show
-          when={props.question.answer}
-          fallback={
-            <span class="text-muted-foreground">No answer yet. {props.question.reason}</span>
-          }
-        >
-          {answer => lead(answer().conclusion.text)[0]}
-        </Show>
-      </p>
-      <p class="listing self-end text-muted-foreground">
-        {amount(props.question)}
-        {props.question.proposed && ". Proposed by the system"}
-      </p>
+    <Show when={figures().length}>
+      <ul class="grid gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-1">
+        <For each={figures()}>
+          {f => (
+            <li class="stat">
+              <p class="stat-value text-[1.75rem]">{figure(props.primer.claims[f.claim_id], f.span)}</p>
+              <p class="mt-2 text-sm leading-snug text-pretty" title={f.why}>
+                {f.caption}
+              </p>
+              <Sources ids={[f.claim_id, ...(f.span?.claims ?? [])]} ledger={props.primer} />
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
+  )
+}
+
+/** The question in small type, its answer as the headline. */
+function Row(props: { question: Question; n: number }) {
+  const q = () => props.question
+  return (
+    <li>
+      <a href={`#${q().id}`} class="question-row numbered">
+        <span>{pad(props.n)}</span>
+        <div>
+          <p class="text-sm leading-snug text-pretty text-muted-foreground">{q().text}</p>
+          <p class="question-row-answer mt-1.5">
+            <Show
+              when={q().answer}
+              fallback={<span class="text-muted-foreground">Not answered yet</span>}
+            >
+              {answer => lead(answer().conclusion.text)[0]}
+            </Show>
+          </p>
+          <p class="listing mt-2 flex flex-wrap gap-x-4 text-muted-foreground">
+            <span>{amount(q())}</span>
+            <Show when={q().proposed}>
+              <span>Added by the system</span>
+            </Show>
+            <span aria-hidden="true" class="ml-auto text-brand">
+              →
+            </span>
+          </p>
+        </div>
+      </a>
     </li>
   )
 }

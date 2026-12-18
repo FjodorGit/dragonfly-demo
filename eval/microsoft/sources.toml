@@ -79,7 +79,7 @@ site = "blog.github.com"
 claims = 26
 documents = 11
 examples = ["How GitHub Copilot Fusion can save energy on coding agent tasks: “We found that Copilot Fusion Max cost 58% less” <https://blog.github.com/ai-and-ml/github-copilot/how-github-copilot-fusion-can-save-energy-on-coding-agent-tasks>", "GitHub Noodles is in technical preview: “Meet GitHub Noodles, now in technical preview by invitation.” <https://blog.github.com/changelog/2026-12-15-github-noodles-in-technical-preview>", "Work with Word, Excel and PowerPoint files in the GitHub Copilot app: “Working with Office files in the app is in public preview.” <https://blog.github.com/changelog/2026-12-09-create-and-edit-word-excel-and-powerpoint-files-in-the-github-copilot-app>"]
-tier = "original"
+tier = "own"
 note = ""
 
 [[source]]
@@ -87,15 +87,15 @@ site = "ad-hoc-news.de"
 claims = 24
 documents = 2
 examples = ["Microsoft's $116 Billion Bet Meets Its First Real Margin Test: “Microsoft lifted capital expenditures by 80% year over year in fiscal 2026” <https://ad-hoc-news.de/boerse/news/unternehmensnachrichten/microsoft-s-116-billion-bet-meets-its-first-real-margin-test/70677846>", "Niederlande: Steuerverwaltung gibt Plan für Microsoft 365 Public Cloud auf: “Die Steuer- und Zollverwaltung hat ihren Plan für die Einführung der Microsoft 365 Public Cloud aufgegeben und setzt stattdessen auf lokale oder quelloffene Alternativen.” <https://ad-hoc-news.de/wissenschaft/niederlande-steuerverwaltung-gibt-plan-fuer-microsoft-365-public-cloud-auf/70680221>"]
-tier = "outlet"
-note = ""
+tier = "farm"
+note = "English stock-story rewrites on a German news-aggregator domain"
 
 [[source]]
 site = "finance.yahoo.com"
 claims = 22
 documents = 3
 examples = ["Microsoft Sinks 11% in a Week on Copilot Doubts and Another Azure Outage. Time to Buy?: “fell 11% in the five sessions through Dec. 15.” <https://finance.yahoo.com/markets/stocks/articles/microsoft-sinks-11-week-copilot-132052972.html>", "Accelerating Azure Growth and Copilot Adoption Powered Microsoft Corporation (MSFT) in Q3: “Microsoft Corporation's (NASDAQ:MSFT) stock traded higher during the quarter following strong results across its Commercial Cloud business.” <https://finance.yahoo.com/markets/stocks/articles/accelerating-azure-growth-copilot-adoption-145615748.html>", "Microsoft's new workplace reality: Give 1,000% or take a buyout: “It requires people that are 1,000% all in” <https://finance.yahoo.com/markets/article/microsofts-new-workplace-reality-give-1000-or-take-a-buyout-124944770.html>"]
-tier = "original"
+tier = "outlet"
 note = ""
 
 [[source]]
@@ -175,8 +175,8 @@ site = "thesbharat.com"
 claims = 18
 documents = 2
 examples = ["Microsoft 365 outage hits India again; users report login failures | Tech News - The S Bharat: “Microsoft 365 users across India reported login failures and difficulties accessing multiple applications on Thursday, as the company investigated another service disruption.” <https://thesbharat.com/thesbharat9gmail-com/microsoft-365-outage-hits-india-again-users-report-login-failures-tech-news>", "Beyond a single cloud: Why businesses need to rethink provider dependence | Tech News - The S Bharat: “Microsoft Azure experienced a major disruption late on December 13, affecting storage infrastructure across multiple regions.” <https://thesbharat.com/thesbharat9gmail-com/beyond-a-single-cloud-why-businesses-need-to-rethink-provider-dependence-tech-news>"]
-tier = "original"
-note = ""
+tier = "farm"
+note = "retells outage news; author slug is a Gmail handle, no publication behind it"
 
 [[source]]
 site = "cnbc.com"
@@ -191,7 +191,7 @@ site = "dgki.nl"
 claims = 15
 documents = 1
 examples = ["Foutieve update veroorzaakt urenlange wereldwijde storing bij Microsoft Azure: “een ruim elf uur durende storing bij clouddienst Azure” <https://dgki.nl/posts/7e78afc-microsoft-azure-storing>"]
-tier = "original"
+tier = "farm"
 note = ""
 
 [[source]]
@@ -231,7 +231,7 @@ site = "coin24.news"
 claims = 12
 documents = 1
 examples = ["Microsoft Faces 24 Percent Stock Drop: Azure Growth Signals Edge: “OpenAI's reported annualized revenue stalling around $50 billion” <https://coin24.news/posts/microsoft-faces-24-percent-stock-drop>"]
-tier = "outlet"
+tier = "farm"
 note = ""
 
 [[source]]
@@ -255,7 +255,7 @@ site = "uk.news.yahoo.com"
 claims = 11
 documents = 1
 examples = ["Microsoft investigating 'network issue' stopping access to multiple services: “We've confirmed an issue affecting the Azure Front Door networking routing layer in west Europe, impacting multiple Microsoft 365 services.” <https://uk.news.yahoo.com/microsoft-investigating-network-level-issue-064400329.html>"]
-tier = "original"
+tier = "outlet"
 note = ""
 
 [[source]]
@@ -263,15 +263,15 @@ site = "errorbudget.io"
 claims = 10
 documents = 1
 examples = ["Azure Storage outage Dec 2026: incident review | errorbudget: “a subset of Azure Storage infrastructure failed in multiple Azure public cloud regions. Customers saw failed storage operations, higher latency and intermittent availability.” <https://errorbudget.io/articles/incident-review-azure-storage-host-agent-dec-2026>"]
-tier = "farm"
-note = ""
+tier = "social"
+note = "anonymous one-person newsletter; careful summary of Microsoft's PIR, no reporting of its own"
 
 [[source]]
 site = "bigbreakingwire.in"
 claims = 9
 documents = 2
 examples = ["Microsoft Azure Outage Caused by Software Bug, Hits 51,264 Passengers: “a routine internal security scan on December 13 exposed a dormant bug in its Host Agent software, prompting Azure to automatically take affected storage servers offline to protect customer data.” <https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6288&lc=100201>", "AI could break encryption before quantum computers do, Microsoft President Brad Smith warns.: “AI could break encryption before quantum computers do, Microsoft President Brad Smith warns.” <https://bigbreakingwire.in/bbw-live-news-blog-today?lb_update=6256&lc=99932>"]
-tier = "outlet"
+tier = "farm"
 note = ""
 
 [[source]]
@@ -319,13 +319,13 @@ site = "foreignpolicyjournal.com"
 claims = 8
 documents = 2
 examples = ["U.S. GDP Faces AI Spending Cliff With No Safety Net, While Nvidia (NASDAQ: NVDA) Already Prices In The Pain: “The other half of the growth was the boom in data center construction and the AI CapEx. And now the stock market is telling you that that's being downgraded for next year.” <https://foreignpolicyjournal.com/2026/12/15/u-s-gdp-faces-ai-spending-cliff-with-no-safety-net-while-nvidia-nasdaq-nvda-already-prices-in-the-pain>", "Plunge In Neocloud Borrowing Costs Lifts Nebius (NASDAQ: NBIS) As Sector Financing Fears Recede: “a $17.4 billion agreement with Microsoft, a deal that could serve as the foundation for a Nebius loan structured along precisely the lines that lenders just rewarded with investment-grade pricing.” <https://foreignpolicyjournal.com/2026/12/15/plunge-in-neocloud-borrowing-costs-lifts-nebius-nasdaq-nbis-as-sector-financing-fears-recede>"]
-tier = "outlet"
-note = ""
+tier = "farm"
+note = "policy-journal domain churning out ticker-tagged stock stories"
 
 [[source]]
 site = "hermes-vector.buzz"
 claims = 8
 documents = 1
 examples = ['Microsoft Azure Outage Lasted More Than 11 Hours, Disrupted Flights in India: “Affected customers experienced failed storage operations, increased latency, and intermittent availability," the company said, adding that "other Azure services that depend on the impacted storage infrastructure, including virtual machines and database services, also experienced disruption.” <https://hermes-vector.buzz/posts/microsoft-azure-outage-lasted-more-than-11-hours-disrupted-flights-in-india>']
-tier = "relay"
+tier = "farm"
 note = ""

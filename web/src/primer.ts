@@ -116,6 +116,15 @@ export type Primer = Ledger & {
   questions: Question[]
 }
 
+/** Whether a run is going now, and how the last finished one ended. */
+export type RunStatus = {
+  running: boolean
+  started: string | null
+  finished: string | null
+  failed: string[]
+  error: string | null
+}
+
 export type CompanyLink = { id: number; name: string; ticker: string | null }
 
 async function get<T>(path: string): Promise<T | null> {
@@ -126,6 +135,8 @@ async function get<T>(path: string): Promise<T | null> {
 }
 
 export const getCompanies = async () => (await get<CompanyLink[]>("/api/companies")) ?? []
+
+export const getStatus = () => get<RunStatus>("/api/status")
 
 export const getPrimer = (company: string) =>
   get<Primer>(`/api/companies/${encodeURIComponent(company)}`)
