@@ -6,12 +6,14 @@
 //! Following is per company: a site that gave two documents with original claims that help
 //! answer a question is followed. Its stories rank higher, and its feed is polled. A followed
 //! site with no such document for 30 days goes quiet, and polling stops until it earns two again.
+//! A site rated a farm, social or relay is never followed, whatever it gave.
 
 use chrono::{DateTime, Duration, Utc};
 
 use crate::fetch::Outcome;
+use crate::tier::{Tier, Trust};
 
-pub const RULE_VERSION: &str = "sources/2";
+pub const RULE_VERSION: &str = "sources/3";
 pub const REFUSALS_TO_DEMOTE: i64 = 3;
 pub const FIRST_WAIT: Duration = Duration::days(1);
 pub const MAX_WAIT: Duration = Duration::days(7);
@@ -119,10 +121,15 @@ impl Standing {
 /// useful document was stored; `current` the standing and since when.
 pub fn follow(
     site: &str,
+    tier: Option<Tier>,
     current: Option<(Standing, DateTime<Utc>)>,
     useful: &[DateTime<Utc>],
     now: DateTime<Utc>,
 ) -> Option<(Standing, String)> {
+    if let Some(t) = tier.filter(|t| t.trust() == Trust::Low) {
+        let followed = matches!(current, Some((Standing::Followed, _)));
+        return followed.then(|| (Standing::Quiet, format!("rated {t}, so not followed")));
+    }
     match current {
         Some((Standing::Followed, since)) => {
             let last = useful.iter().copied().max().map_or(since, |u| u.max(since));
@@ -239,31 +246,63 @@ mod tests {
 
     #[test]
     fn two_useful_documents_follow_and_a_silent_month_goes_quiet() {
-        assert_eq!(follow("heise.de", None, &[day(1)], day(2)), None);
-        let (s, _) = follow("heise.de", None, &[day(1), day(2)], day(3)).unwrap();
+        assert_eq!(follow("heise.de", None, None, &[day(1)], day(2)), None);
+        let (s, _) = follow("heise.de", None, None, &[day(1), day(2)], day(3)).unwrap();
         assert_eq!(s, Standing::Followed);
-        assert_eq!(follow("bsky.app", None, &[day(1), day(2)], day(3)), None);
+        assert_eq!(
+            follow("bsky.app", None, None, &[day(1), day(2)], day(3)),
+            None
+        );
 
         let followed = Some((Standing::Followed, day(3)));
         assert_eq!(
-            follow("heise.de", followed, &[day(1), day(2)], day(20)),
+            follow("heise.de", None, followed, &[day(1), day(2)], day(20)),
             None
         );
         let later = day(3) + Duration::days(31);
-        let (s, why) = follow("heise.de", followed, &[day(1), day(2)], later).unwrap();
+        let (s, why) = follow("heise.de", None, followed, &[day(1), day(2)], later).unwrap();
         assert_eq!(s, Standing::Quiet);
         assert!(why.contains("2026-12-03"), "{why}");
 
         let quiet = Some((Standing::Quiet, later));
         let old_and_one = [day(1), day(2), later + Duration::days(1)];
         assert_eq!(
-            follow("heise.de", quiet, &old_and_one, later + Duration::days(2)),
+            follow(
+                "heise.de",
+                None,
+                quiet,
+                &old_and_one,
+                later + Duration::days(2)
+            ),
             None
         );
         let two = [later + Duration::days(1), later + Duration::days(2)];
-        let (s, why) = follow("heise.de", quiet, &two, later + Duration::days(3)).unwrap();
+        let (s, why) = follow("heise.de", None, quiet, &two, later + Duration::days(3)).unwrap();
         assert_eq!(s, Standing::Followed);
         assert!(why.ends_with("since it went quiet"));
+    }
+
+    #[test]
+    fn low_trust_sites_are_never_followed() {
+        let useful = [day(1), day(2)];
+        assert_eq!(
+            follow("a.site", Some(Tier::Farm), None, &useful, day(3)),
+            None
+        );
+        let (s, _) = follow("a.site", Some(Tier::Outlet), None, &useful, day(3)).unwrap();
+        assert_eq!(s, Standing::Followed);
+
+        let followed = Some((Standing::Followed, day(3)));
+        let (s, why) = follow("a.site", Some(Tier::Farm), followed, &useful, day(4)).unwrap();
+        assert_eq!(
+            (s, why.as_str()),
+            (Standing::Quiet, "rated farm, so not followed")
+        );
+        let quiet = Some((Standing::Quiet, day(4)));
+        assert_eq!(
+            follow("a.site", Some(Tier::Social), quiet, &useful, day(5)),
+            None
+        );
     }
 
     #[test]

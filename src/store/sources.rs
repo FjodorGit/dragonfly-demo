@@ -22,6 +22,7 @@ pub struct SourceUse {
     pub site: String,
     /// When each document with an original claim that helps answer a question was stored.
     pub useful: Vec<DateTime<Utc>>,
+    pub tier: Option<String>,
     /// followed or quiet, and since when.
     pub state: Option<String>,
     pub since: Option<DateTime<Utc>>,
@@ -84,6 +85,7 @@ impl Store {
                select s.id as source, s.site,
                       coalesce(array_agg(u.fetched_at order by u.fetched_at) filter (where u.id is not null),
                                '{}') as "useful!",
+                      (select t.tier from current_source_tier t where t.site = s.site) as tier,
                       st.state as "state?", st.created_at as "since?"
                from source s
                left join useful u on u.source_id = s.id

@@ -5,6 +5,7 @@
 use anyhow::Result;
 use chrono::Utc;
 use domain::sources::{Standing, follow, retry_at};
+use domain::tier::Tier;
 
 use crate::sources::feed::Feeds;
 use crate::store::sources::NewEvent;
@@ -64,7 +65,13 @@ pub async fn update(store: &Store, feeds: &Feeds, company: CompanyId) -> Result<
 
     for u in store.source_use(company).await? {
         let current = u.state.as_deref().and_then(Standing::parse).zip(u.since);
-        let Some((standing, reason)) = follow(&u.site, current, &u.useful, now) else {
+        let Some((standing, reason)) = follow(
+            &u.site,
+            u.tier.as_deref().and_then(Tier::parse),
+            current,
+            &u.useful,
+            now,
+        ) else {
             continue;
         };
         store
