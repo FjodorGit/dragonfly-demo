@@ -191,4 +191,17 @@ impl Store {
         .fetch_all(&self.pool)
         .await
     }
+
+    /// Every question the system proposed for the company, with code's verdict, oldest first.
+    pub async fn question_proposals(&self, company: CompanyId) -> sqlx::Result<Vec<serde_json::Value>> {
+        sqlx::query_scalar!(
+            r#"select p as "proposal!" from decision d
+               cross join lateral jsonb_array_elements(d.outcome->'proposals') p
+               where d.company_id = $1 and d.kind = 'propose_questions'
+               order by d.id"#,
+            company,
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
 }

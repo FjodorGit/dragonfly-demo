@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select p as \"proposal!\" from decision d\n               cross join lateral jsonb_array_elements(d.outcome->'proposals') p\n               where d.company_id = $1 and d.kind = 'propose_questions'\n               order by d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "proposal!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "404515e3db3997ca1aa058f295d1e1e023f2268ec76d50bbd6edacc755a795db"
+}

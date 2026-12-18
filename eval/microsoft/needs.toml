@@ -1,0 +1,363 @@
+# What a portfolio manager needs to know first.
+# For each figure, set `need` to whether it belongs among the few that open the primer:
+#   must     they need it before reading on
+#   useful   good to have up front, but not essential
+#   no       does not belong up front
+# For each question the system proposed, set `keep` to yes or no: should it be one of the
+# open questions (at most six)?
+# Write why in `note`. Leave a label empty to skip. `dragonfly eval export` keeps what you wrote
+# and adds new candidates; the system's choices are never shown here.
+
+[[figure]]
+claim = 1255
+statement = "As of 30 September 2026, Microsoft reported $364.6 billion in additional leases, primarily for datacenters, that had not yet commenced, with lease terms of up to 20 years."
+figure = "364.6 billion USD"
+period = "as of 30 September 2026"
+source = "PX14A6G"
+published = "2026-11-25"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1297
+statement = "Microsoft's more than 30 million paid Copilot seats represented about 7% of its roughly 450 million commercial Microsoft 365 users in July 2026."
+figure = "7 %"
+period = "July 2026"
+source = "geekwire.com"
+published = "2026-11-30"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1487
+statement = "The Wall Street Journal reported that OpenAI ended November 2026 with approximately $50 billion in annualized revenue."
+figure = "50 billion USD"
+period = "November 2026"
+source = "tikr.com"
+published = "2026-12-11"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1647
+statement = "In fiscal Q1 2027, OpenAI accounted for about 11% of Microsoft's total revenue."
+figure = "11 %"
+period = "Q1 FY2027"
+source = "aol.com"
+published = "2026-12-15"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1938
+statement = "Microsoft increased capital expenditures by 80% year over year in fiscal 2026."
+figure = "80 %"
+period = "fiscal 2026"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1939
+statement = "Microsoft's capital expenditures reached $116 billion in fiscal 2026."
+figure = "116 billion USD"
+period = "fiscal 2026"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1941
+statement = "Microsoft's operating margin was 46.8% in fiscal 2026, above its fiscal 2022 level despite substantial capital-spending expansion."
+figure = "46.8 %"
+period = "fiscal 2026"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1948
+statement = "Microsoft reported that Azure revenue grew 48% year over year in the latest quarter."
+figure = "48 %"
+period = "latest quarter"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1949
+statement = "Microsoft reported Azure revenue of $33.2 billion in the latest quarter."
+figure = "33.2 billion USD"
+period = "latest quarter"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1950
+statement = "Microsoft guided to currency-adjusted Azure revenue growth of 49% to 50% for the current quarter."
+figure = "49 %"
+period = "current quarter"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1951
+statement = "Microsoft reported capital spending, including finance leases, of $45.2 billion in the latest quarter."
+figure = "45.2 billion USD"
+period = "latest quarter"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 1952
+statement = "Microsoft signaled capital spending of more than $50 billion for the current quarter."
+figure = "50 billion USD"
+period = "current quarter"
+source = "ad-hoc-news.de"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2101
+statement = "Microsoft guided to capital spending of about $170 billion in calendar 2026."
+figure = "170 billion USD"
+period = "calendar 2026"
+source = "shashi.co"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2102
+statement = "Microsoft reported $677 billion in commercial remaining performance obligations in 2026."
+figure = "677 billion USD"
+period = "2026"
+source = "shashi.co"
+published = "2026-12-16"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2904
+statement = "Microsoft reported that revenue increased 19% year over year in the quarter ended September 30, 2026."
+figure = "19 %"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2905
+statement = "Microsoft reported that operating income increased 21% year over year in the quarter ended September 30, 2026."
+figure = "21 %"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2906
+statement = "Microsoft reported GAAP net income of $36.6 billion for the quarter ended September 30, 2026."
+figure = "36.6 billion USD"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2907
+statement = "Microsoft reported that GAAP net income increased 32% year over year in Q1 FY2027."
+figure = "32 %"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2908
+statement = "Microsoft reported GAAP diluted earnings per share of $4.92 for the quarter ended September 30, 2026."
+figure = "4.92 USD per share"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2909
+statement = "Microsoft reported that GAAP diluted earnings per share increased 32% year over year in Q1 FY2027."
+figure = "32 %"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2910
+statement = "Microsoft CFO Amy Hood reported Microsoft Cloud revenue of $63.9 billion for Q1 FY2027."
+figure = "63.9 billion USD"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2911
+statement = "Microsoft CFO Amy Hood reported that Microsoft Cloud revenue growth accelerated to 30% year over year in Q1 FY2027."
+figure = "30 %"
+period = "Q1 FY2027"
+source = "EX-99.1"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2929
+statement = "Microsoft reported that revenue grew 19% year over year in the quarter ended September 30, 2026."
+figure = "19 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2930
+statement = "Microsoft reported that net income grew 32% year over year in the quarter ended September 30, 2026."
+figure = "32 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2931
+statement = "Microsoft reported that operating income grew 21% year over year in the quarter ended September 30, 2026."
+figure = "21 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2932
+statement = "Microsoft reported diluted earnings per share of $4.92 for the quarter ended September 30, 2026."
+figure = "4.92 USD per share"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2934
+statement = "Microsoft reported Microsoft Cloud revenue growth of 30% year over year in the quarter ended September 30, 2026."
+figure = "30 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2935
+statement = "Microsoft reported that Azure revenue grew 48% year over year in the quarter ended September 30, 2026."
+figure = "48 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2936
+statement = "Microsoft reported Azure revenue of $33.165 billion for the quarter ended September 30, 2026."
+figure = "33165 million USD"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 2937
+statement = "Microsoft reported that Microsoft 365 commercial cloud revenue grew 17% year over year in the quarter ended September 30, 2026."
+figure = "17 %"
+period = "Q1 FY2027"
+source = "10-Q"
+published = "2026-10-28"
+need = ""
+note = ""
+
+[[figure]]
+claim = 3604
+statement = "Microsoft's post-incident report said scheduled maintenance had taken nearly 14 percent of gateway server capacity offline during the November 12 outage."
+figure = "14 %"
+period = "November 12 incident"
+source = "breitbart.com"
+published = "2026-12-14"
+need = ""
+note = ""
+
+[[figure]]
+claim = 3784
+statement = "Microsoft said it mitigated an Azure outage that left Azure Storage unavailable across multiple regions for about 11 hours on December 13-14, 2026."
+figure = "11 hours"
+period = "December 13-14, 2026"
+source = "buff.ly"
+published = "2026-12-14"
+need = ""
+note = ""
+
+[[figure]]
+claim = 3786
+statement = "India's Ministry of Civil Aviation said about 12% of IndiGo's scheduled flights were cancelled on December 14, 2026, following the Azure outage."
+figure = "12 %"
+period = "2026-12-14"
+source = "buff.ly"
+published = "2026-12-14"
+need = ""
+note = ""
+
+[[question]]
+text = "Can Microsoft earn attractive returns on its AI infrastructure buildout as long-term lease commitments and capacity spending rise?"
+why = "The answer will determine whether AI-driven growth translates into durable cash flow or leaves Microsoft with underused capacity and fixed obligations."
+claims = 6
+sites = 4
+keep = ""
+note = ""
+
+[[question]]
+text = "Can Microsoft maintain enterprise trust as cyberattacks accelerate and cloud outages disrupt critical customer operations?"
+why = "Persistent security or reliability failures could slow cloud adoption, increase remediation costs and encourage customers to diversify away from Azure."
+claims = 5
+sites = 5
+keep = ""
+note = ""
+
+[[question]]
+text = "Will cloud regulation erode Azure's customer lock-in and pricing power, or will its scale and integrated AI services sustain its advantage?"
+why = "Changes to switching costs, bundling and interoperability could reshape Azure's competitive position and long-term profitability."
+claims = 5
+sites = 3
+keep = ""
+note = ""

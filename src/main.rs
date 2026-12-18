@@ -13,6 +13,7 @@ mod follow;
 mod group;
 mod headline;
 mod ingest;
+mod needs;
 mod overview;
 mod people;
 mod profile;
@@ -114,8 +115,8 @@ enum Command {
 
 #[derive(Subcommand)]
 enum Eval {
-    /// Write the figures and sources to label, without the system's decisions; labels already
-    /// written are kept.
+    /// Write the figures, sources and what the reader needs to know to label, without the
+    /// system's decisions; labels already written are kept.
     Export {
         company: String,
         #[arg(long, default_value = "eval")]
@@ -448,6 +449,7 @@ async fn main() -> Result<()> {
             let store = open_store().await?;
             let c = company_arg(&store, &company).await?;
             eval::export(&store, &c, &dir).await?;
+            needs::export(&store, &c, &eval::dir(&dir, &c)).await?;
         }
         Command::Eval(Eval::Score {
             company,
@@ -456,7 +458,9 @@ async fn main() -> Result<()> {
         }) => {
             let store = open_store().await?;
             let c = company_arg(&store, &company).await?;
-            eval::score(&store, &c, &dir, holdout).await?;
+            let figures = eval::score(&store, &c, &dir, holdout).await;
+            needs::score(&store, &c, &eval::dir(&dir, &c)).await?;
+            figures?;
         }
         Command::Debug(Debug::ExtractReport { runs, out }) => {
             let store = open_store().await?;

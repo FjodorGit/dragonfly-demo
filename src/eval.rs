@@ -100,7 +100,7 @@ struct Source {
     note: String,
 }
 
-fn dir(base: &Path, c: &CompanyRow) -> PathBuf {
+pub fn dir(base: &Path, c: &CompanyRow) -> PathBuf {
     base.join(c.name.to_lowercase().replace(char::is_whitespace, "-"))
 }
 
