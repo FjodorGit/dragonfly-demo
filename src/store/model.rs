@@ -92,7 +92,7 @@ impl Store {
     ) -> sqlx::Result<Vec<Offered>> {
         let relations: Vec<&str> = relations.iter().map(|r| r.as_str()).collect();
         let rows = sqlx::query!(
-            "select id, relation, name, description, sitelinks from entity
+            "select id, relation, name, aliases, description, sitelinks from entity
              where company_id = $1 and relation = any($2)
                and not (relation = 'executive' and document_id is null and exists (
                    select 1 from entity f where f.company_id = $1 and f.relation = 'executive'
@@ -110,11 +110,27 @@ impl Store {
                     id: r.id,
                     relation: Relation::parse(&r.relation)?,
                     name: r.name,
+                    aliases: r.aliases,
                     description: r.description,
                     sitelinks: r.sitelinks as u32,
                 })
             })
             .collect())
+    }
+
+    /// Adds names a model says news uses for an entity; known ones are skipped.
+    pub async fn add_entity_aliases(&self, aliases: &[(i64, String)]) -> sqlx::Result<()> {
+        for (id, alias) in aliases {
+            sqlx::query!(
+                "update entity set aliases = aliases || $2
+                 where id = $1 and not exists (select 1 from unnest(aliases) a where lower(a) = lower($2))",
+                id,
+                alias,
+            )
+            .execute(&self.pool)
+            .await?;
+        }
+        Ok(())
     }
 
     /// Stores entities a model proposed. Existing ones are left as they are.

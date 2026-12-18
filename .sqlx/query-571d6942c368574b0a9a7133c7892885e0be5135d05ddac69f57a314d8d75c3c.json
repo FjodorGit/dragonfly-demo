@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update entity set aliases = aliases || $2\n                 where id = $1 and not exists (select 1 from unnest(aliases) a where lower(a) = lower($2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "571d6942c368574b0a9a7133c7892885e0be5135d05ddac69f57a314d8d75c3c"
+}

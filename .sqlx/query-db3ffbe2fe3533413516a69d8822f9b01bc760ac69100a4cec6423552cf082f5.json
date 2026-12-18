@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, relation, name, description, sitelinks from entity\n             where company_id = $1 and relation = any($2)\n               and not (relation = 'executive' and document_id is null and exists (\n                   select 1 from entity f where f.company_id = $1 and f.relation = 'executive'\n                   and f.document_id is not null))\n             order by document_id is null, sitelinks desc, name",
+  "query": "select id, relation, name, aliases, description, sitelinks from entity\n             where company_id = $1 and relation = any($2)\n               and not (relation = 'executive' and document_id is null and exists (\n                   select 1 from entity f where f.company_id = $1 and f.relation = 'executive'\n                   and f.document_id is not null))\n             order by document_id is null, sitelinks desc, name",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "aliases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "entity",
+            "name": "aliases"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "sitelinks",
         "type_info": "Int4",
         "origin": {
@@ -69,9 +80,10 @@
       false,
       false,
       false,
+      false,
       true,
       false
     ]
   },
-  "hash": "ce563922d59b0125ef0148ea09b26da9195781ca301f56a1876b05e98826f536"
+  "hash": "db3ffbe2fe3533413516a69d8822f9b01bc760ac69100a4cec6423552cf082f5"
 }

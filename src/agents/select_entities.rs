@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::openai::{Call, OpenAi, Request, Schema};
 
 pub const TASK: &str = "select_entities";
-pub const RULE_VERSION: &str = "select_entities/2";
+pub const RULE_VERSION: &str = "select_entities/3";
 const MAX_OUTPUT_TOKENS: u32 = 8000;
 const MAX_ENUM_VALUES: usize = 900;
 
@@ -24,7 +24,11 @@ Skip anything minor, historical or unrelated to the questions.
 - phrase: the search phrase, 1 to 6 words, matched exactly. Use the name people actually use \
 in news. When the name alone is ambiguous or names another company, require the company too by \
 joining two terms with \" + \": both must appear, not necessarily together \
-(\"Microsoft + Teams\", \"Microsoft + Anthropic\").
+(\"Microsoft + Teams\", \"Microsoft + Anthropic\"). It must contain a word of the entity's \
+name, its abbreviation in capitals, one of its aliases, or your alias.
+- alias: when news names the entity differently from its listed name and aliases (\"AMD\" for \
+Advanced Micro Devices, Inc., \"Google\" for Alphabet Inc.), that name, 1 to 4 words; \
+otherwise empty.
 - question_ids: the open questions the entity bears on; empty if none.
 - proposals: up to 10 important entities missing from the list: current products, \
 subsidiaries and executives the list lacks, and competitors and partners that matter for the \
@@ -69,10 +73,11 @@ pub fn schema(input: &Input<'_>) -> Schema {
                     "items": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["entity_id", "phrase", "question_ids", "reason"],
+                        "required": ["entity_id", "phrase", "alias", "question_ids", "reason"],
                         "properties": {
                             "entity_id": entity_id,
                             "phrase": text,
+                            "alias": text,
                             "question_ids": question_ids,
                             "reason": text,
                         }
@@ -139,6 +144,7 @@ mod tests {
             id: 7,
             relation: Relation::Product,
             name: "Azure".into(),
+            aliases: vec![],
             description: Some("cloud platform".into()),
             sitelinks: 50,
         }];
@@ -183,7 +189,7 @@ mod tests {
     #[test]
     fn sample_answer_deserializes() {
         let answer = json!({
-            "picks": [{ "entity_id": 7, "phrase": "Microsoft Azure", "question_ids": [3], "reason": "r" }],
+            "picks": [{ "entity_id": 7, "phrase": "Microsoft Azure", "alias": "", "question_ids": [3], "reason": "r" }],
             "proposals": [{ "name": "Anthropic", "relation": "competitor", "phrase": "Anthropic Microsoft", "question_ids": [], "reason": "r" }]
         });
         let raw: RawSelection = serde_json::from_value(answer).unwrap();

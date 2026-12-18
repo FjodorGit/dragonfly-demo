@@ -9,6 +9,7 @@ use crate::plan::Candidate;
 
 pub const MAX_PHRASE_CHARS: usize = 80;
 pub const MAX_PHRASE_WORDS: usize = 8;
+pub const MAX_ALIAS_WORDS: usize = 4;
 pub const MAX_PROPOSALS: usize = 10;
 
 /// An entity offered to the model, identified by its database id.
@@ -17,6 +18,8 @@ pub struct Offered {
     pub id: i64,
     pub relation: Relation,
     pub name: String,
+    /// Other names it is known by: from Wikidata, filings, or an earlier selection.
+    pub aliases: Vec<String>,
     pub description: Option<String>,
     pub sitelinks: u32,
 }
@@ -32,6 +35,8 @@ pub struct RawSelection {
 pub struct RawPick {
     pub entity_id: i64,
     pub phrase: String,
+    /// The name news uses when it differs from the offered one; empty otherwise.
+    pub alias: String,
     pub question_ids: Vec<i64>,
     pub reason: String,
 }
@@ -83,6 +88,8 @@ pub struct Selection {
     pub picks: Vec<(i64, Candidate)>,
     /// New entities the model proposed; stored as `origin = 'model'`.
     pub proposals: Vec<Candidate>,
+    /// Names news uses for offered entities, given by the model; stored as aliases.
+    pub aliases: Vec<(i64, String)>,
     /// Why parts of the answer were dropped, for the decision log.
     pub rejected: Vec<String>,
 }
@@ -102,7 +109,20 @@ pub fn validate(raw: &RawSelection, offered: &[Offered]) -> Selection {
                 .push(format!("duplicate entity id {}", entity.id));
             continue;
         }
-        let phrase = match clean_phrase(&pick.phrase, &entity.name) {
+        let alias = match pick.alias.trim() {
+            "" => None,
+            a => match clean_alias(a) {
+                Ok(a) => Some(a),
+                Err(why) => {
+                    out.rejected
+                        .push(format!("alias for {}: {why}", entity.name));
+                    None
+                }
+            },
+        };
+        let mut names: Vec<&str> = entity.aliases.iter().map(String::as_str).collect();
+        names.extend(alias.as_deref());
+        let phrase = match clean_phrase(&pick.phrase, &entity.name, &names) {
             Ok(p) => Some(p),
             Err(why) => {
                 out.rejected
@@ -110,6 +130,14 @@ pub fn validate(raw: &RawSelection, offered: &[Offered]) -> Selection {
                 None
             }
         };
+        if let Some(a) = alias {
+            let known = std::iter::once(&entity.name)
+                .chain(&entity.aliases)
+                .any(|n| n.eq_ignore_ascii_case(&a));
+            if !known {
+                out.aliases.push((entity.id, a));
+            }
+        }
         out.picks.push((
             entity.id,
             Candidate {
@@ -134,7 +162,7 @@ pub fn validate(raw: &RawSelection, offered: &[Offered]) -> Selection {
             out.rejected.push(format!("proposal {name}: already known"));
             continue;
         }
-        let phrase = clean_phrase(&p.phrase, &name).ok();
+        let phrase = clean_phrase(&p.phrase, &name, &[]).ok();
         out.proposals.push(Candidate {
             relation: p.relation.into(),
             name,
@@ -150,21 +178,106 @@ pub fn validate(raw: &RawSelection, offered: &[Offered]) -> Selection {
     out
 }
 
-/// A phrase must stay short, printable, and still name the entity it searches for.
-fn clean_phrase(phrase: &str, entity: &str) -> Result<String, &'static str> {
+/// A phrase must stay short, printable, and still name the entity it searches for: by a word
+/// of its name, its abbreviation, or one of its aliases in full.
+fn clean_phrase(phrase: &str, name: &str, aliases: &[&str]) -> Result<String, &'static str> {
     let phrase = clean_text(phrase)?;
     if phrase.split_whitespace().count() > MAX_PHRASE_WORDS {
         return Err("too many words");
     }
-    let lower = phrase.to_lowercase();
-    if !entity
-        .to_lowercase()
-        .split_whitespace()
-        .any(|w| lower.contains(w))
-    {
+    if !names_entity(&phrase, name, aliases) {
         return Err("does not name the entity");
     }
     Ok(phrase)
+}
+
+fn clean_alias(alias: &str) -> Result<String, &'static str> {
+    let alias = clean_text(alias)?;
+    if alias.split_whitespace().count() > MAX_ALIAS_WORDS {
+        return Err("too many words");
+    }
+    Ok(alias)
+}
+
+/// Words that say what kind of company it is, not which one.
+const LEGAL: [&str; 17] = [
+    "inc",
+    "incorporated",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "ltd",
+    "limited",
+    "plc",
+    "llc",
+    "lp",
+    "ag",
+    "sa",
+    "se",
+    "nv",
+    "holdings",
+    "group",
+];
+/// Endings an abbreviation may cover or leave out: TSMC, but HPE.
+const OPTIONAL: [&str; 4] = ["co", "company", "holdings", "group"];
+const MINOR: [&str; 4] = ["the", "of", "and", "for"];
+
+fn tokens(text: &str) -> Vec<&str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+fn names_entity(phrase: &str, name: &str, aliases: &[&str]) -> bool {
+    let said = tokens(phrase);
+    let lower: Vec<String> = said.iter().map(|t| t.to_lowercase()).collect();
+    let words: Vec<String> = tokens(name).iter().map(|t| t.to_lowercase()).collect();
+
+    let by_word = words
+        .iter()
+        .filter(|w| !LEGAL.contains(&w.as_str()) && !MINOR.contains(&w.as_str()))
+        .any(|w| lower.contains(w));
+    // Written in capitals, so a common word such as "am" never counts as one.
+    let by_abbreviation = abbreviations(&words)
+        .iter()
+        .any(|a| said.iter().any(|t| t == a));
+    let by_alias = aliases.iter().any(|a| {
+        let a: Vec<String> = tokens(a).iter().map(|t| t.to_lowercase()).collect();
+        !a.is_empty() && lower.windows(a.len()).any(|w| w == a)
+    });
+    by_word || by_abbreviation || by_alias
+}
+
+/// The initials of a name of two or more words, without its legal ending.
+fn abbreviations(words: &[String]) -> Vec<String> {
+    let mut kept: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !MINOR.contains(w))
+        .collect();
+    while kept
+        .last()
+        .is_some_and(|w| LEGAL.contains(w) && !OPTIONAL.contains(w))
+    {
+        kept.pop();
+    }
+    let mut out = Vec::new();
+    loop {
+        if kept.len() >= 2 {
+            out.push(
+                kept.iter()
+                    .filter_map(|w| w.chars().next())
+                    .collect::<String>()
+                    .to_uppercase(),
+            );
+        }
+        match kept.last() {
+            Some(w) if OPTIONAL.contains(w) => kept.pop(),
+            _ => break,
+        };
+    }
+    out
 }
 
 pub(crate) fn clean_text(text: &str) -> Result<String, &'static str> {
@@ -193,6 +306,7 @@ mod tests {
             id,
             relation,
             name: name.into(),
+            aliases: vec![],
             description: None,
             sitelinks: 0,
         };
@@ -207,6 +321,7 @@ mod tests {
         RawPick {
             entity_id,
             phrase: phrase.into(),
+            alias: String::new(),
             question_ids: vec![],
             reason: "r".into(),
         }
@@ -278,5 +393,96 @@ mod tests {
             Some("Anthropic Microsoft")
         );
         assert_eq!(s.rejected.len(), 3);
+    }
+
+    fn company(id: i64, name: &str, aliases: &[&str]) -> Offered {
+        Offered {
+            id,
+            relation: Relation::Competitor,
+            name: name.into(),
+            aliases: aliases.iter().map(|a| a.to_string()).collect(),
+            description: None,
+            sitelinks: 0,
+        }
+    }
+
+    #[test]
+    fn phrases_may_use_abbreviations_and_aliases() {
+        let offered = vec![
+            company(1, "Advanced Micro Devices, Inc.", &[]),
+            company(2, "Taiwan Semiconductor Manufacturing Company Limited", &[]),
+            company(3, "Hewlett Packard Enterprise Company", &[]),
+            company(4, "Amazon, Inc.", &[]),
+            company(5, "Meta Platforms, Inc.", &["Facebook"]),
+        ];
+        let raw = RawSelection {
+            picks: vec![
+                pick(1, "Nvidia + AMD"),
+                pick(2, "TSMC"),
+                pick(3, "HPE + Nvidia"),
+                pick(4, "Amazon + Nvidia"),
+                pick(5, "Facebook + Nvidia"),
+            ],
+            proposals: vec![],
+        };
+        let s = validate(&raw, &offered);
+        let phrases: Vec<_> = s.picks.iter().map(|(_, c)| c.phrase.as_deref()).collect();
+        assert_eq!(
+            phrases,
+            [
+                Some("Nvidia + AMD"),
+                Some("TSMC"),
+                Some("HPE + Nvidia"),
+                Some("Amazon + Nvidia"),
+                Some("Facebook + Nvidia"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_word_of_an_alias_or_an_abbreviation_in_lower_case_is_not_enough() {
+        let offered = vec![
+            company(1, "Advanced Micro Devices, Inc.", &[]),
+            company(
+                2,
+                "Jensen Huang",
+                &["Jen-Hsun Huang 63 President and Chief Executive Officer"],
+            ),
+            company(3, "Acme Inc.", &[]),
+        ];
+        let raw = RawSelection {
+            picks: vec![
+                pick(1, "I amd you"),
+                pick(2, "President"),
+                pick(3, "Inc. news"),
+            ],
+            proposals: vec![],
+        };
+        let s = validate(&raw, &offered);
+        assert!(s.picks.iter().all(|(_, c)| c.phrase.is_none()));
+    }
+
+    #[test]
+    fn the_model_may_give_the_name_news_uses() {
+        let offered = vec![company(1, "Alphabet Inc.", &["Alphabet"])];
+        let raw = RawSelection {
+            picks: vec![RawPick {
+                alias: "Google".into(),
+                ..pick(1, "Google + Nvidia")
+            }],
+            proposals: vec![],
+        };
+        let s = validate(&raw, &offered);
+        assert_eq!(s.picks[0].1.phrase.as_deref(), Some("Google + Nvidia"));
+        assert_eq!(s.aliases, [(1, "Google".to_string())]);
+
+        let known = RawSelection {
+            picks: vec![RawPick {
+                alias: "alphabet".into(),
+                ..pick(1, "Alphabet")
+            }],
+            proposals: vec![],
+        };
+        assert!(validate(&known, &offered).aliases.is_empty());
     }
 }

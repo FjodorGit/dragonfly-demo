@@ -52,6 +52,7 @@ pub async fn select(store: &Store, model: &str, company: CompanyId, dry_run: boo
     store
         .add_model_entities(company.id, &selection.proposals)
         .await?;
+    store.add_entity_aliases(&selection.aliases).await?;
     let candidates: Vec<Candidate> = selection
         .picks
         .iter()
